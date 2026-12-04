@@ -4,3 +4,10 @@ node_modules/
 # Ignore environment and log files
 .env
 *.log
+
+# Local tooling scratch
+.superpowers/
+.claude/
+.venv/
+__pycache__/
+.idea/
