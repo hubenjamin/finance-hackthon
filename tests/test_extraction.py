@@ -73,3 +73,53 @@ def test_empty_fields_are_problems():
         _inv("anything 1250", invoice_number="", vendor_name="", bank_account="")
     )
     assert len(problems) == 3
+
+
+def _problems(text, **kw):
+    return find_extraction_problems(_inv(text, **kw))
+
+
+def test_invoice_number_prefix_of_longer_id_is_a_problem():
+    text = "Acme Supplies INV-1001 $1,250.00 GB29NWBK60161331926819"
+    assert any("invoice_number" in p for p in _problems(text, invoice_number="INV-100"))
+
+
+def test_amount_not_verified_from_po_number():
+    text = "Acme Supplies INV-1001 PO-7001 $1,250.00 GB29NWBK60161331926819"
+    assert any("amount" in p for p in _problems(text, amount=Decimal("7001")))
+
+
+def test_amount_not_verified_from_invoice_number():
+    text = "Acme Supplies INV-1001 $1,250.00 GB29NWBK60161331926819"
+    assert any("amount" in p for p in _problems(text, amount=Decimal("1001")))
+
+
+def test_amount_not_verified_from_date():
+    text = "Acme Supplies INV-1001 2026-12-04 $1,250.00 GB29NWBK60161331926819"
+    for amt in ("2026", "12", "4"):
+        assert any("amount" in p for p in _problems(text, amount=Decimal(amt)))
+
+
+def test_account_prefix_of_longer_account_is_a_problem():
+    text = "Acme Supplies INV-1001 $1,250.00 GB29NWBK601613319268199"
+    assert any("bank_account" in p for p in _problems(text))
+
+
+def test_account_embedded_in_longer_run_is_a_problem():
+    text = "Acme Supplies INV-1001 $1,250.00 XGB29NWBK60161331926819"
+    assert any("bank_account" in p for p in _problems(text))
+
+
+def test_account_case_insensitive():
+    text = "Acme Supplies INV-1001 $1,250.00 gb29nwbk60161331926819"
+    assert _problems(text) == []
+
+
+def test_invoice_number_whitespace_stripped():
+    assert _problems(FIXTURE.read_text(), invoice_number="  INV-1001 ") == []
+
+
+@pytest.mark.parametrize("bad", ["1,2,5,0", "1,25,0", "-1250.00", "(1250.00)", "-$1,250.00"])
+def test_malformed_or_negative_amount_does_not_verify(bad):
+    text = f"Acme Supplies INV-1001 GB29NWBK60161331926819 Total {bad}"
+    assert any("amount" in p for p in _problems(text))
