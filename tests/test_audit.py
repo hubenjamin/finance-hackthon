@@ -2,7 +2,17 @@ import json
 from decimal import Decimal
 from enum import Enum
 
+import pytest
+
 from safe_payments.audit import AuditLog
+
+
+@pytest.mark.parametrize("key", ["event", "ts", "prev_hash", "hash"])
+def test_reserved_keys_rejected(key):
+    log = AuditLog()
+    with pytest.raises(ValueError):
+        log.append("evt", **{key: "forged"})
+    assert log.entries() == []
 
 
 def _three(log):

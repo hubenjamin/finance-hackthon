@@ -4,3 +4,10 @@ Run the demo (needs ANTHROPIC_API_KEY, optionally ANTHROPIC_API_BASE, in .env):
   .venv/bin/python -m safe_payments.demo [--auto-approve]
 Without --auto-approve you are prompted y/n for escalated invoices.
 Tests (no LLM): .venv/bin/python -m pytest
+
+Known limitations:
+  - The hash-chained audit log detects edited entries and deletions in the
+    middle, but not truncation of the final entries.
+  - Mock payment rails only; no real money moves.
+  - Single currency: only USD invoices can be approved and paid.
+  - Single process: session, ledger and token state live in memory.

@@ -9,6 +9,7 @@ from enum import Enum
 from pathlib import Path
 
 GENESIS = "0" * 64
+RESERVED = frozenset({"event", "ts", "prev_hash", "hash"})
 
 
 def _default(o):
@@ -47,7 +48,10 @@ class AuditLog:
                 out.append(json.loads(line))
         return out
 
-    def append(self, event: str, **fields) -> dict:
+    def append(self, event: str, /, **fields) -> dict:
+        reserved = RESERVED & fields.keys()
+        if reserved:
+            raise ValueError(f"reserved audit field(s): {sorted(reserved)}")
         # Round-trip so Decimals/enums become plain JSON values.
         clean = json.loads(json.dumps(fields, default=_default))
         entry = {
