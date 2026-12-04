@@ -11,3 +11,6 @@ node_modules/
 .venv/
 __pycache__/
 .idea/
+
+# Demo audit output
+demo_audit.jsonl
