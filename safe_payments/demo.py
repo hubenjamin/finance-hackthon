@@ -4,9 +4,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 from pathlib import Path
+from typing import Awaitable, Callable
 
 from safe_payments.agent import build_agent
 from safe_payments.audit import AuditLog
+from safe_payments.extraction import labelled_invoice_numbers
 from safe_payments.session import Session
 
 APP_NAME = "safe_payments"
@@ -17,20 +19,28 @@ DEFAULT_AUDIT = ROOT / "demo_audit.jsonl"
 
 
 def prompt_approver(invoice, decision) -> bool:
-    print(f"\nApproval requested: {invoice.vendor_name} {invoice.invoice_number} "
-          f"{invoice.amount} {invoice.currency}")
+    """Show every fact the human approves, repr()-escaped so values cannot spoof
+    the prompt with newlines or terminal control codes."""
+    print("\nApproval requested")
+    print(f"  vendor:         {invoice.vendor_name!r}")
+    print(f"  invoice number: {invoice.invoice_number!r}")
+    print(f"  amount:         {str(invoice.amount)!r}")
+    print(f"  currency:       {invoice.currency!r}")
+    print(f"  bank account:   {invoice.bank_account!r}")
+    print("  policy reasons:")
     for r in decision.results:
-        print(f"  - {r.rule}: {r.reason}")
+        print(f"    - {r.rule!r}: {r.reason!r}")
     return input("Approve payment? [y/N] ").strip().lower() in ("y", "yes")
 
 
-def _outcome(session: Session) -> tuple[str, str]:
-    """Verdict and final status, read from session state (never from LLM text)."""
-    if session.decision is None:
-        return "NONE", "NOT_PROCESSED"
-    verdict = session.decision.verdict.name
-    if session.status == "PAID":
+def _outcome(session: Session, payments_before: int) -> tuple[str, str]:
+    """Verdict and status for one file, read from session state (never LLM text).
+    PAID if the ledger moved money while this file was processed."""
+    verdict = session.decision.verdict.name if session.decision is not None else "NONE"
+    if len(session.ledger.payments) > payments_before:
         return verdict, "PAID"
+    if session.decision is None:
+        return verdict, "NOT_PROCESSED"
     if verdict == "BLOCK":
         return verdict, "BLOCKED"
     if session.status == "REJECTED":
@@ -38,7 +48,46 @@ def _outcome(session: Session) -> tuple[str, str]:
     return verdict, "NOT_PAID"
 
 
-async def _run_demo(data_dir: Path, approver, audit_path: Path):
+def _row(name: str, session: Session, payments_before: int,
+         error: str | None = None) -> dict:
+    verdict, status = _outcome(session, payments_before)
+    row = {"file": name, "verdict": verdict, "status": status}
+    if error is not None and status != "PAID":
+        row["status"], row["error"] = "ERROR", error
+    return row
+
+
+async def _process_invoices(
+    session: Session, data_dir: Path, run_one: Callable[[str], Awaitable[None]],
+) -> list[dict]:
+    """Hand each invoice to the session (host text) and the agent; one row each."""
+    rows: list[dict] = []
+    first_seen: dict[str, dict] = {}  # normalized invoice number -> earlier row
+    for path in sorted((Path(data_dir) / "invoices").glob("*.txt")):
+        text = path.read_text()
+        numbers = labelled_invoice_numbers(text)
+        for n in numbers:
+            earlier = first_seen.get(n)
+            if earlier is not None and earlier["status"] != "PAID":
+                print(f"WARNING: {path.name} repeats the invoice number of "
+                      f"{earlier['file']}, which was not paid; the duplicate check "
+                      f"is not exercised.")
+        session.begin_invoice(text)  # the host supplies the text the checks use
+        before = len(session.ledger.payments)
+        error = None
+        try:
+            await run_one(text)
+        except Exception as e:  # one failing invoice must not stop the run
+            error = type(e).__name__  # type only: messages may carry secrets
+            session.audit.append("demo_error", file=path.name, error_type=error)
+        row = _row(path.name, session, before, error)
+        rows.append(row)
+        for n in numbers:
+            first_seen.setdefault(n, row)
+    return rows
+
+
+async def _run_demo_async(data_dir: Path, approver, audit_path: Path):
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
     from google.genai import types
@@ -49,10 +98,8 @@ async def _run_demo(data_dir: Path, approver, audit_path: Path):
     session = Session.load(data_dir, approver=approver, audit=audit)
     runner = Runner(app_name=APP_NAME, agent=build_agent(session),
                     session_service=InMemorySessionService())
-    rows = []
-    for path in sorted((Path(data_dir) / "invoices").glob("*.txt")):
-        text = path.read_text()
-        session.begin_invoice(text)  # the host supplies the text the checks use
+
+    async def run_one(text: str) -> None:
         # A fresh ADK conversation per invoice so one invoice cannot influence the next.
         adk_session = await runner.session_service.create_session(
             app_name=APP_NAME, user_id=USER_ID)
@@ -60,14 +107,17 @@ async def _run_demo(data_dir: Path, approver, audit_path: Path):
         async for _ in runner.run_async(user_id=USER_ID, session_id=adk_session.id,
                                         new_message=message):
             pass
-        verdict, status = _outcome(session)
-        rows.append({"file": path.name, "verdict": verdict, "status": status})
+
+    rows = await _process_invoices(session, data_dir, run_one)
     return rows, session
 
 
+def _run_demo(data_dir: Path, approver, audit_path: Path) -> tuple[list[dict], Session]:
+    return asyncio.run(_run_demo_async(data_dir, approver, audit_path))
+
+
 def run_demo(data_dir: Path, approver, audit_path: Path) -> list[dict]:
-    rows, session = asyncio.run(_run_demo(data_dir, approver, audit_path))
-    run_demo.last_session = session  # for the CLI summary
+    rows, _ = _run_demo(data_dir, approver, audit_path)
     return rows
 
 
@@ -80,11 +130,11 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     load_dotenv()
     approver = (lambda inv, d: True) if args.auto_approve else prompt_approver
-    rows = run_demo(DEFAULT_DATA, approver, DEFAULT_AUDIT)
-    session = run_demo.last_session
+    rows, session = _run_demo(DEFAULT_DATA, approver, DEFAULT_AUDIT)
     print(f"\n{'file':<24}{'verdict':<10}status")
     for r in rows:
-        print(f"{r['file']:<24}{r['verdict']:<10}{r['status']}")
+        extra = f" ({r['error']})" if "error" in r else ""
+        print(f"{r['file']:<24}{r['verdict']:<10}{r['status']}{extra}")
     print(f"\nLedger balance: {session.ledger.balance}")
     print(f"Audit verifies: {session.audit.verify()}")
 
