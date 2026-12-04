@@ -55,6 +55,33 @@ _PO_LABEL = re.compile(
 )
 
 
+SUPPORTED_CURRENCY = "USD"  # mock single-currency rails
+_CURRENCY_CODES = ("USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "CNY", "INR")
+_CURRENCY_SYMBOLS = {"€": "EUR", "£": "GBP", "¥": "JPY"}
+_CURRENCY_CODE = re.compile(r"(?<![A-Za-z])(" + "|".join(_CURRENCY_CODES) + r")(?![A-Za-z])")
+_DOLLAR = re.compile(r"(?<![A-Za-z])\$")  # plain "$" only; "C$", "A$" are not USD
+
+
+def detect_currency(text: str) -> str | None:
+    """The single currency the text uses, or None if none or several are found."""
+    found = {m.group(1) for m in _CURRENCY_CODE.finditer(text)}
+    found |= {code for sym, code in _CURRENCY_SYMBOLS.items() if sym in text}
+    if _DOLLAR.search(text):
+        found.add("USD")
+    return found.pop() if len(found) == 1 else None
+
+
+def _currency_problem(currency: str, text: str) -> str | None:
+    detected = detect_currency(text)
+    if detected is None:
+        return "cannot be determined unambiguously from source text"
+    if currency.strip().upper() != detected:
+        return f"does not match the source text currency {detected}"
+    if detected != SUPPORTED_CURRENCY:
+        return f"{detected} is not supported (only {SUPPORTED_CURRENCY})"
+    return None
+
+
 def _norm(value: str) -> str:
     return " ".join(value.split()).casefold()
 
@@ -122,4 +149,7 @@ def find_extraction_problems(invoice: Invoice) -> list[str]:
         problems.append(f"bank_account {invoice.bank_account!r} not found in source text")
     if invoice.amount not in _numeric_tokens(text):
         problems.append(f"amount {invoice.amount} not found in source text")
+    why = _currency_problem(invoice.currency, text)
+    if why:
+        problems.append(f"currency {invoice.currency!r} {why}")
     return problems

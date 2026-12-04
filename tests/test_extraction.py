@@ -30,7 +30,7 @@ def test_verified_invoice_has_no_problems():
 
 @pytest.mark.parametrize("amt", ["$1,250.00", "1250", "1,250.00 USD"])
 def test_amount_formats_verify(amt):
-    text = f"Acme Supplies INV-1001 GB29NWBK60161331926819 Total {amt}"
+    text = f"Acme Supplies INV-1001 GB29NWBK60161331926819 Total {amt}\nCurrency: USD"
     assert find_extraction_problems(_inv(text)) == []
 
 
@@ -71,7 +71,7 @@ def test_bank_account_with_spaces_in_source_verifies():
 
 def test_empty_fields_are_problems():
     problems = find_extraction_problems(
-        _inv("anything 1250", invoice_number="", vendor_name="", bank_account="")
+        _inv("anything $1250", invoice_number="", vendor_name="", bank_account="")
     )
     assert len(problems) == 3
 
@@ -176,3 +176,33 @@ def test_labelled_invoice_number_normalized():
 def test_other_token_is_not_the_labelled_invoice_number(number):
     assert any("invoice_number" in p for p in _problems(FIXTURE.read_text(),
                                                         invoice_number=number))
+
+
+# --- I1: only USD, and the currency must be determined from the text ---
+
+BASE = "Acme Supplies INV-1001 GB29NWBK60161331926819 Total "
+
+
+@pytest.mark.parametrize("text,currency", [
+    (BASE + "1,250.00 EUR", "USD"),      # EUR text, USD claimed
+    (BASE + "€1,250.00", "USD"),    # euro sign, USD claimed
+    (BASE + "£1,250.00", "GBP"),    # consistent but not USD
+    (BASE + "1,250.00 EUR", "EUR"),      # consistent but not USD
+    (BASE + "1250.00", "USD"),           # undetermined
+    (BASE + "$1,250.00 or 1,250.00 EUR", "USD"),  # mixed
+    (BASE + "$1,250.00", "EUR"),         # USD text, EUR claimed
+])
+def test_currency_problems(text, currency):
+    problems = _problems(text, currency=currency)
+    assert len(problems) == 1 and "currency" in problems[0]
+
+
+@pytest.mark.parametrize("text", [BASE + "$1,250.00", BASE + "1,250.00 USD"])
+def test_usd_verifies_case_insensitively(text):
+    assert _problems(text, currency="usd") == []
+
+
+def test_all_fixtures_detect_usd():
+    from safe_payments.extraction import detect_currency
+    for path in sorted(FIXTURE.parent.glob("*.txt")):
+        assert detect_currency(path.read_text()) == "USD", path.name
