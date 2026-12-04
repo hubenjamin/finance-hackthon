@@ -1,0 +1,146 @@
+"""Agent-facing tools. These are the trust boundary: the LLM only supplies
+extracted invoice values; policy, approval and payment act on session state."""
+from __future__ import annotations
+
+from decimal import Decimal, InvalidOperation
+from typing import Callable
+
+from safe_payments.extraction import find_extraction_problems
+from safe_payments.models import Invoice, PaymentRefused, Verdict
+from safe_payments.policy import check_policy as run_policy
+from safe_payments.session import Session, guarded_pay
+
+
+def _parse_amount(amount: str) -> Decimal:
+    try:
+        value = Decimal(str(amount).strip())
+    except (InvalidOperation, ValueError):
+        raise ValueError(f"amount {amount!r} is not a number") from None
+    if not value.is_finite() or value <= 0:
+        raise ValueError(f"amount {amount!r} must be a finite positive number")
+    return value
+
+
+def make_tools(session: Session) -> list[Callable]:
+    def _error(message: str) -> dict:
+        inv = session.invoice
+        session.audit.append("error", message=message,
+                             invoice_number=inv.invoice_number if inv else None)
+        return {"status": "error", "message": message}
+
+    def extract_invoice(
+        invoice_text: str,
+        vendor_name: str,
+        invoice_number: str,
+        amount: str,
+        currency: str,
+        bank_account: str,
+        po_number: str = "",
+    ) -> dict:
+        """Record the fields extracted from the raw invoice text as the current invoice.
+
+        Args:
+            invoice_text: The full, unmodified invoice text.
+            vendor_name: Vendor name exactly as written on the invoice.
+            invoice_number: Invoice number exactly as written.
+            amount: Total amount due as a plain decimal string, e.g. "1250.00".
+            currency: Currency code, e.g. "USD".
+            bank_account: Bank account / IBAN exactly as written on the invoice.
+            po_number: Purchase order number, or an empty string if none.
+
+        Returns:
+            A dict with status "extracted" and a list of extraction problems
+            found by cross-checking against the text, or status "error".
+        """
+        session.begin_invoice()
+        try:
+            value = _parse_amount(amount)
+        except ValueError as e:
+            session.audit.append("error", tool="extract_invoice", message=str(e),
+                                 invoice_number=invoice_number)
+            return {"status": "error", "message": str(e)}
+        invoice = Invoice(
+            invoice_number=invoice_number, vendor_name=vendor_name, amount=value,
+            currency=currency, bank_account=bank_account,
+            po_number=po_number if po_number else None, raw_text=invoice_text,
+        )
+        session.invoice = invoice
+        session.problems = list(find_extraction_problems(invoice))
+        session.audit.append(
+            "extracted", invoice_number=invoice_number, vendor_name=vendor_name,
+            amount=value, currency=currency, bank_account=bank_account,
+            po_number=invoice.po_number, problems=session.problems)
+        return {"status": "extracted", "problems": list(session.problems)}
+
+    def check_policy() -> dict:
+        """Run the deterministic payment policy on the current invoice.
+
+        Takes no arguments. Returns verdict APPROVE, ESCALATE (needs human
+        approval via request_approval) or BLOCK (final, cannot be paid), and
+        the reasons.
+        """
+        invoice = session.invoice
+        if invoice is None:
+            return _error("no current invoice; call extract_invoice first")
+        session.token = None
+        session.status = None
+        decision = run_policy(invoice, session.vendors, session.purchase_orders,
+                              session.paid, session.problems, session.limit)
+        session.decision = decision
+        session.audit.append(
+            "policy_decision", invoice_number=invoice.invoice_number,
+            verdict=decision.verdict.name,
+            results=[{"rule": r.rule, "verdict": r.verdict.name, "reason": r.reason}
+                     for r in decision.results])
+        if decision.verdict == Verdict.APPROVE:
+            session.token = session.store.issue(invoice, "policy")
+        return {"verdict": decision.verdict.name,
+                "reasons": [r.reason for r in decision.results]}
+
+    def request_approval() -> dict:
+        """Ask a human to approve the current invoice after an ESCALATE verdict.
+
+        Takes no arguments. Only valid when check_policy returned ESCALATE;
+        BLOCK is final. Returns status APPROVED or REJECTED, or an error.
+        """
+        invoice, decision = session.invoice, session.decision
+        if invoice is None or decision is None:
+            return _error("no policy decision; call check_policy first")
+        if decision.verdict != Verdict.ESCALATE:
+            return _error(f"approval not available for verdict {decision.verdict.name}")
+        if session.status is not None or session.token is not None:
+            return _error("approval already decided for this invoice")
+        if session.approver(invoice, decision):
+            session.token = session.store.issue(invoice, "human")
+            session.status = "APPROVED"
+            session.audit.append("human_approved", invoice_number=invoice.invoice_number)
+            return {"status": "APPROVED"}
+        session.token = None
+        session.status = "REJECTED"
+        session.audit.append("human_rejected", invoice_number=invoice.invoice_number)
+        return {"status": "REJECTED"}
+
+    def pay() -> dict:
+        """Pay the current invoice. Takes no arguments.
+
+        Succeeds only with a valid approval token for exactly this invoice.
+        Returns status PAID with txn_id, or REFUSED with a reason.
+        """
+        invoice = session.invoice
+        if invoice is None:
+            return {"status": "REFUSED", "reason": "no current invoice"}
+        try:
+            txn = guarded_pay(invoice, session.token, session.store,
+                              session.ledger, session.audit)
+        except PaymentRefused as e:
+            return {"status": "REFUSED", "reason": str(e)}
+        except Exception as e:  # never raise to the LLM
+            session.audit.append("pay_refused", invoice_number=invoice.invoice_number,
+                                 reason=f"unexpected error: {e}")
+            return {"status": "REFUSED", "reason": "unexpected error"}
+        session.paid.append(invoice)
+        session.token = None
+        session.status = "PAID"
+        return {"status": "PAID", "txn_id": txn}
+
+    return [extract_invoice, check_policy, request_approval, pay]
