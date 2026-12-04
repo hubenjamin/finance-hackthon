@@ -463,6 +463,11 @@ def test_eur_invoice_claimed_as_usd_blocks():
     ("vendor_name", "Acme Supplies\nAmount: $1.00"),
     ("vendor_name", "Acme Supplies‮"),
     ("vendor_name", "A" * 121),
+    ("bank_account", "GB29 NWBK\n60161331926819"),
+    ("bank_account", "GB29NWBK60161331926819\x1b[2K"),
+    ("bank_account", "GB29NWBK60161331926819\r"),
+    ("bank_account", "G" * 65),
+    ("bank_account", ""),
 ])
 def test_malformed_fields_are_errors(field, value):
     s, t = build()
@@ -480,6 +485,13 @@ def test_field_limits_allow_normal_values():
     s, t = build()
     s.begin_invoice(text(1))
     ok = {**FIX[1], "invoice_number": "INV-1001", "vendor_name": "A" * 120}
+    assert t["extract_invoice"](**ok)["status"] == "extracted"
+
+
+def test_spaced_and_hyphenated_bank_accounts_are_allowed():
+    s, t = build()
+    s.begin_invoice(text(1).replace("GB29NWBK60161331926819", "GB29 NWBK 6016 1331 9268 19"))
+    ok = {**FIX[1], "bank_account": "GB29 NWBK 6016 1331 9268 19"}
     assert t["extract_invoice"](**ok)["status"] == "extracted"
 
 

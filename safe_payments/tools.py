@@ -25,11 +25,15 @@ def _parse_amount(amount: str) -> Decimal:
 
 
 _CODE = re.compile(r"[A-Za-z0-9._/#-]{1,64}")
+_ACCOUNT = re.compile(r"(?=.*[A-Za-z0-9])[A-Za-z0-9 -]{1,64}")
 
 
 def _field_problem(vendor_name: str, invoice_number: str, currency: str,
-                   po_number: str) -> str | None:
+                   po_number: str, bank_account: str) -> str | None:
     """Shape limits so values cannot carry extra lines or terminal control codes."""
+    if not isinstance(bank_account, str) or _ACCOUNT.fullmatch(bank_account) is None:
+        return ("bank_account must be 1-64 characters from A-Z a-z 0-9 space - "
+                "on a single line")
     for name, value in (("invoice_number", invoice_number), ("currency", currency),
                         ("po_number", po_number)):
         if name == "po_number" and value == "":
@@ -92,7 +96,7 @@ def make_tools(session: Session) -> list[Callable]:
         # Re-extraction before any decision replaces the prior extraction state.
         session.invoice, session.problems = None, []
         session.token, session.status = None, None
-        bad = _field_problem(vendor_name, invoice_number, currency, po_number)
+        bad = _field_problem(vendor_name, invoice_number, currency, po_number, bank_account)
         if bad:
             session.audit.append("error", tool="extract_invoice", message=bad)
             return {"status": "error", "message": bad}

@@ -47,11 +47,14 @@ _INVOICE_LABEL = re.compile(
     r"^[ \t]*invoice[ \t]*(?:number|no\.?|#)?[ \t]*:[ \t]*(?P<v>\S[^\n]*?)[ \t\r]*$",
     re.IGNORECASE | re.MULTILINE,
 )
-_PO_TOKEN = re.compile(r"\bPO[- ]?[A-Za-z0-9-]*\d+\b")
+# "PO"/"P.O."/"Purchase Order" as a standalone term, anywhere, any case; never "PO Box".
+_PO_TERM = r"(?<![A-Za-z])(?:P\.?O\.?|Purchase[ \t]+Order)(?![A-Za-z])"
+_PO_MENTION = re.compile(_PO_TERM + r"(?![ \t.]*box\b)", re.IGNORECASE)
+_PO_TOKEN = re.compile(r"(?<![A-Za-z])P\.?O\.?[ \t#-]*[A-Za-z0-9-]*\d+\b", re.IGNORECASE)
 _PO_LABEL = re.compile(
-    r"^[ \t]*(?:PO|Purchase[ \t]+Order)(?:[ \t]*(?:Number|No\.?|#))?[ \t]*[:#][ \t]*"
-    r"(?P<v>[A-Za-z0-9._/#-]+)",
-    re.IGNORECASE | re.MULTILINE,
+    _PO_TERM + r"(?:[ \t]*(?:Number|No\.?|#))?[ \t]*[:#]?[ \t]*"
+    r"(?P<v>(?=[A-Za-z0-9._/#-]*\d)[A-Za-z0-9][A-Za-z0-9._/#-]*)",
+    re.IGNORECASE,
 )
 
 
@@ -98,7 +101,7 @@ def labelled_invoice_numbers(text: str) -> set[str]:
 def po_references(text: str) -> set[str]:
     """Normalized PO references: PO-like tokens plus labelled PO / Purchase Order lines."""
     refs = {_norm_po(m.group(0)) for m in _PO_TOKEN.finditer(text)}
-    refs |= {_norm_po(m["v"]) for m in _PO_LABEL.finditer(text)}
+    refs |= {_norm_po(m["v"].rstrip(".,;")) for m in _PO_LABEL.finditer(text)}
     return refs
 
 
@@ -126,7 +129,7 @@ def _po_number_problem(po_number: str | None, text: str) -> str | None:
         if refs and _norm_po(po) not in refs:
             return "is not one of the PO references in source text"
         return None
-    if refs:
+    if refs or _PO_MENTION.search(text):
         return "is missing but the source text references a purchase order"
     return None
 

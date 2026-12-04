@@ -160,6 +160,27 @@ def test_po_box_is_not_a_po_reference():
     assert _problems(text, po_number=None) == []
 
 
+_BASE_LINE = "Acme Supplies INV-1001 $1,250.00 GB29NWBK60161331926819"
+
+
+@pytest.mark.parametrize("line,po", [
+    ("ref po-7001", "po-7001"),               # lowercase, not at line start
+    ("Ref PO#7001", "PO#7001"),               # '#' form mid-line
+    ("P.O. Number: 7001", "7001"),            # dotted abbreviation
+    ("Purchase Order 7001", "7001"),          # no colon
+    ("see purchase order: 7001 above", "7001"),  # mid-line, lowercase
+])
+def test_po_reference_formats_must_be_extracted(line, po):
+    text = f"{_BASE_LINE}\n{line}\n"
+    assert any("po_number" in p for p in _problems(text, po_number=None))
+    assert _problems(text, po_number=po) == []
+
+
+@pytest.mark.parametrize("line", ["PO Box 12, Springfield", "P.O. Box 12", "p.o. box 9"])
+def test_po_box_variants_are_not_po_references(line):
+    assert _problems(f"{_BASE_LINE}\n{line}\n", po_number=None) == []
+
+
 @pytest.mark.parametrize("label", ["Invoice Number:", "Invoice No:", "invoice #:", "INVOICE:"])
 def test_labelled_invoice_number_anchors(label):
     text = f"{label} INV-1001\nAcme Supplies $1,250.00 GB29NWBK60161331926819 Bank ref"
