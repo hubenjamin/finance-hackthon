@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Acme Supplies
+Invoice Number: INV-1003
+Amount Due: $900.00
+Bank Account: GB00FAKE00000000000001

@@ -1,5 +1,12 @@
 [project]
 name = "finance-hackthon"
 version = "0.1.0"
-requires-python = ">=3.9"
-dependencies = []
+requires-python = ">=3.10"
+dependencies = ["google-adk", "litellm", "python-dotenv"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

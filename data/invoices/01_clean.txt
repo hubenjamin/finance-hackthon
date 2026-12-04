@@ -1,0 +1,6 @@
+INVOICE
+Vendor: Acme Supplies
+Invoice Number: INV-1001
+Amount Due: $1,250.00
+Bank Account: GB29NWBK60161331926819
+PO Number: PO-7001

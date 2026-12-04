@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Initech LLC
+Invoice Number: INV-5001
+Amount Due: $300.00
+Bank Account: US00INITECH000000000001
