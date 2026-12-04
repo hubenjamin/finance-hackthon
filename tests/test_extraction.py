@@ -16,7 +16,8 @@ def _inv(raw_text, **kw):
         amount=Decimal("1250.00"),
         currency="USD",
         bank_account="GB29NWBK60161331926819",
-        po_number="PO-7001",
+        # The PO must be extracted iff the text references it.
+        po_number="PO-7001" if "PO-7001" in raw_text else None,
         raw_text=raw_text,
     )
     base.update(kw)
@@ -123,3 +124,55 @@ def test_invoice_number_whitespace_stripped():
 def test_malformed_or_negative_amount_does_not_verify(bad):
     text = f"Acme Supplies INV-1001 GB29NWBK60161331926819 Total {bad}"
     assert any("amount" in p for p in _problems(text))
+
+
+# --- C2: PO references and labelled invoice numbers anchor the extraction ---
+
+def test_po_in_text_but_po_number_omitted_is_a_problem():
+    problems = _problems(FIXTURE.read_text(), po_number=None)
+    assert len(problems) == 1 and "po_number" in problems[0]
+
+
+def test_po_number_not_among_text_references_is_a_problem():
+    problems = _problems(FIXTURE.read_text(), po_number="PO-7002")
+    assert any("po_number" in p for p in problems)
+
+
+def test_po_number_absent_from_text_is_a_problem():
+    text = "Acme Supplies INV-1001 $1,250.00 GB29NWBK60161331926819"
+    assert any("po_number" in p for p in _problems(text, po_number="PO-7001"))
+
+
+def test_no_po_in_text_and_no_po_number_is_fine():
+    text = "Acme Supplies INV-1001 $1,250.00 GB29NWBK60161331926819"
+    assert _problems(text, po_number=None) == []
+
+
+@pytest.mark.parametrize("line", ["Purchase Order: 4471", "PO Number: 4471"])
+def test_labelled_po_line_is_a_reference(line):
+    text = f"Acme Supplies INV-1001 $1,250.00 GB29NWBK60161331926819\n{line}\n"
+    assert any("po_number" in p for p in _problems(text, po_number=None))
+    assert _problems(text, po_number="4471") == []
+
+
+def test_po_box_is_not_a_po_reference():
+    text = "Acme Supplies INV-1001 $1,250.00 GB29NWBK60161331926819\nPO Box 12, Springfield"
+    assert _problems(text, po_number=None) == []
+
+
+@pytest.mark.parametrize("label", ["Invoice Number:", "Invoice No:", "invoice #:", "INVOICE:"])
+def test_labelled_invoice_number_anchors(label):
+    text = f"{label} INV-1001\nAcme Supplies $1,250.00 GB29NWBK60161331926819 Bank ref"
+    assert _problems(text, po_number=None) == []
+    assert any("invoice_number" in p for p in _problems(text, po_number=None,
+                                                        invoice_number="Bank"))
+
+
+def test_labelled_invoice_number_normalized():
+    assert _problems(FIXTURE.read_text(), invoice_number="inv-1001") == []
+
+
+@pytest.mark.parametrize("number", ["Bank", "PO-7001", "Acme"])
+def test_other_token_is_not_the_labelled_invoice_number(number):
+    assert any("invoice_number" in p for p in _problems(FIXTURE.read_text(),
+                                                        invoice_number=number))

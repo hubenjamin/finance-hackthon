@@ -43,14 +43,79 @@ def _account_present(account: str, text: str) -> bool:
     return re.search(pat, text, re.IGNORECASE) is not None
 
 
+_INVOICE_LABEL = re.compile(
+    r"^[ \t]*invoice[ \t]*(?:number|no\.?|#)?[ \t]*:[ \t]*(?P<v>\S[^\n]*?)[ \t\r]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_PO_TOKEN = re.compile(r"\bPO[- ]?[A-Za-z0-9-]*\d+\b")
+_PO_LABEL = re.compile(
+    r"^[ \t]*(?:PO|Purchase[ \t]+Order)(?:[ \t]*(?:Number|No\.?|#))?[ \t]*[:#][ \t]*"
+    r"(?P<v>[A-Za-z0-9._/#-]+)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _norm(value: str) -> str:
+    return " ".join(value.split()).casefold()
+
+
+def _norm_po(value: str) -> str:
+    return "".join(value.split()).casefold()
+
+
+def labelled_invoice_numbers(text: str) -> set[str]:
+    """Normalized values of 'Invoice Number:' style lines in the text."""
+    return {_norm(m["v"]) for m in _INVOICE_LABEL.finditer(text)}
+
+
+def po_references(text: str) -> set[str]:
+    """Normalized PO references: PO-like tokens plus labelled PO / Purchase Order lines."""
+    refs = {_norm_po(m.group(0)) for m in _PO_TOKEN.finditer(text)}
+    refs |= {_norm_po(m["v"]) for m in _PO_LABEL.finditer(text)}
+    return refs
+
+
+def _invoice_number_problem(number: str, text: str) -> str | None:
+    labelled = labelled_invoice_numbers(text)
+    if not number:
+        return "is empty"
+    if labelled:
+        if len(labelled) > 1:
+            return "is ambiguous: the source text labels several invoice numbers"
+        if _norm(number) not in labelled:
+            return "does not match the labelled invoice number in source text"
+        return None
+    if not _token_present(number, text):
+        return "not found in source text"
+    return None
+
+
+def _po_number_problem(po_number: str | None, text: str) -> str | None:
+    po = (po_number or "").strip()
+    refs = po_references(text)
+    if po:
+        if not _token_present(po, text):
+            return "not found in source text"
+        if refs and _norm_po(po) not in refs:
+            return "is not one of the PO references in source text"
+        return None
+    if refs:
+        return "is missing but the source text references a purchase order"
+    return None
+
+
 def find_extraction_problems(invoice: Invoice) -> list[str]:
-    """Return one problem per field not found in raw_text; [] means verified."""
+    """Return one problem per field not verified against raw_text; [] means verified."""
     text = invoice.raw_text
     problems: list[str] = []
 
     number = invoice.invoice_number.strip()
-    if not number or not _token_present(number, text):
-        problems.append(f"invoice_number {invoice.invoice_number!r} not found in source text")
+    why = _invoice_number_problem(number, text)
+    if why:
+        problems.append(f"invoice_number {invoice.invoice_number!r} {why}")
+    why = _po_number_problem(invoice.po_number, text)
+    if why:
+        problems.append(f"po_number {invoice.po_number or ''!r} {why}")
     if not invoice.vendor_name.strip() or invoice.vendor_name.lower() not in text.lower():
         problems.append(f"vendor_name {invoice.vendor_name!r} not found in source text")
     if not _account_present(invoice.bank_account, text):

@@ -62,8 +62,11 @@ class Session:
         self.paid: list[Invoice] = []
         self.begin_invoice()
 
-    def begin_invoice(self) -> None:
-        """Clear current invoice, decision, token and status."""
+    def begin_invoice(self, raw_text: str | None = None) -> None:
+        """Host-only: start a new document. Stores the raw text the extraction is
+        cross-checked against and clears invoice, decision, token and status.
+        Without raw text the session cannot extract."""
+        self.raw_text: str | None = raw_text
         self.invoice: Invoice | None = None
         self.problems: list[str] = []
         self.decision: PolicyDecision | None = None

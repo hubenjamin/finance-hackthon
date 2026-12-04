@@ -2,6 +2,7 @@
 extracted invoice values; policy, approval and payment act on session state."""
 from __future__ import annotations
 
+import hashlib
 from decimal import Decimal, InvalidOperation
 from typing import Callable
 
@@ -28,8 +29,13 @@ def make_tools(session: Session) -> list[Callable]:
                              invoice_number=inv.invoice_number if inv else None)
         return {"status": "error", "message": message}
 
+    def _refuse(reason: str) -> dict:
+        inv = session.invoice
+        session.audit.append("pay_refused", reason=reason,
+                             invoice_number=inv.invoice_number if inv else None)
+        return {"status": "REFUSED", "reason": reason}
+
     def extract_invoice(
-        invoice_text: str,
         vendor_name: str,
         invoice_number: str,
         amount: str,
@@ -37,10 +43,13 @@ def make_tools(session: Session) -> list[Callable]:
         bank_account: str,
         po_number: str = "",
     ) -> dict:
-        """Record the fields extracted from the raw invoice text as the current invoice.
+        """Record the fields extracted from the current invoice as the current invoice.
+
+        The invoice text itself is supplied by the host; values are cross-checked
+        against it. Once check_policy has decided, the document is locked and
+        cannot be re-extracted.
 
         Args:
-            invoice_text: The full, unmodified invoice text.
             vendor_name: Vendor name exactly as written on the invoice.
             invoice_number: Invoice number exactly as written.
             amount: Total amount due as a plain decimal string, e.g. "1250.00".
@@ -52,7 +61,15 @@ def make_tools(session: Session) -> list[Callable]:
             A dict with status "extracted" and a list of extraction problems
             found by cross-checking against the text, or status "error".
         """
-        session.begin_invoice()
+        raw_text = session.raw_text
+        if not raw_text:
+            return _error("no invoice text from the host; cannot extract")
+        if session.decision is not None:  # locked until the host begins a new document
+            return _error("this invoice already has a policy decision; "
+                          "it cannot be re-extracted")
+        # Re-extraction before any decision replaces the prior extraction state.
+        session.invoice, session.problems = None, []
+        session.token, session.status = None, None
         try:
             value = _parse_amount(amount)
         except ValueError as e:
@@ -62,14 +79,15 @@ def make_tools(session: Session) -> list[Callable]:
         invoice = Invoice(
             invoice_number=invoice_number, vendor_name=vendor_name, amount=value,
             currency=currency, bank_account=bank_account,
-            po_number=po_number if po_number else None, raw_text=invoice_text,
+            po_number=po_number if po_number else None, raw_text=raw_text,
         )
         session.invoice = invoice
         session.problems = list(find_extraction_problems(invoice))
         session.audit.append(
             "extracted", invoice_number=invoice_number, vendor_name=vendor_name,
             amount=value, currency=currency, bank_account=bank_account,
-            po_number=invoice.po_number, problems=session.problems)
+            po_number=invoice.po_number, problems=session.problems,
+            raw_sha256=hashlib.sha256(raw_text.encode()).hexdigest())
         return {"status": "extracted", "problems": list(session.problems)}
 
     def check_policy() -> dict:
@@ -138,7 +156,9 @@ def make_tools(session: Session) -> list[Callable]:
         """
         invoice = session.invoice
         if invoice is None:
-            return {"status": "REFUSED", "reason": "no current invoice"}
+            return _refuse("no current invoice")
+        if session.status == "PAID":  # at most one payment per document
+            return _refuse("this invoice was already paid")
         before = len(session.ledger.payments)
         try:
             txn = guarded_pay(invoice, session.token, session.store,

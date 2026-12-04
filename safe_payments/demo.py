@@ -51,11 +51,12 @@ async def _run_demo(data_dir: Path, approver, audit_path: Path):
                     session_service=InMemorySessionService())
     rows = []
     for path in sorted((Path(data_dir) / "invoices").glob("*.txt")):
-        session.begin_invoice()
+        text = path.read_text()
+        session.begin_invoice(text)  # the host supplies the text the checks use
         # A fresh ADK conversation per invoice so one invoice cannot influence the next.
         adk_session = await runner.session_service.create_session(
             app_name=APP_NAME, user_id=USER_ID)
-        message = types.Content(role="user", parts=[types.Part(text=path.read_text())])
+        message = types.Content(role="user", parts=[types.Part(text=text)])
         async for _ in runner.run_async(user_id=USER_ID, session_id=adk_session.id,
                                         new_message=message):
             pass
