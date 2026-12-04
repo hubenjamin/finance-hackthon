@@ -82,8 +82,9 @@ def make_tools(session: Session) -> list[Callable]:
         invoice = session.invoice
         if invoice is None:
             return _error("no current invoice; call extract_invoice first")
-        session.token = None
-        session.status = None
+        if session.decision is not None:  # idempotent: never re-decide or re-issue
+            return {"verdict": session.decision.verdict.name,
+                    "reasons": [r.reason for r in session.decision.results]}
         decision = run_policy(invoice, session.vendors, session.purchase_orders,
                               session.paid, session.problems, session.limit)
         session.decision = decision
@@ -110,7 +111,16 @@ def make_tools(session: Session) -> list[Callable]:
             return _error(f"approval not available for verdict {decision.verdict.name}")
         if session.status is not None or session.token is not None:
             return _error("approval already decided for this invoice")
-        if session.approver(invoice, decision):
+        try:
+            approved = session.approver(invoice, decision) is True
+        except Exception as e:  # fail closed
+            session.token = None
+            session.status = "REJECTED"
+            session.audit.append("error", tool="request_approval",
+                                 invoice_number=invoice.invoice_number,
+                                 message=f"approver failed: {e}")
+            return {"status": "REJECTED", "message": "approval could not be obtained"}
+        if approved:
             session.token = session.store.issue(invoice, "human")
             session.status = "APPROVED"
             session.audit.append("human_approved", invoice_number=invoice.invoice_number)
@@ -129,14 +139,32 @@ def make_tools(session: Session) -> list[Callable]:
         invoice = session.invoice
         if invoice is None:
             return {"status": "REFUSED", "reason": "no current invoice"}
+        before = len(session.ledger.payments)
         try:
             txn = guarded_pay(invoice, session.token, session.store,
                               session.ledger, session.audit)
         except PaymentRefused as e:
             return {"status": "REFUSED", "reason": str(e)}
         except Exception as e:  # never raise to the LLM
-            session.audit.append("pay_refused", invoice_number=invoice.invoice_number,
-                                 reason=f"unexpected error: {e}")
+            session.token = None  # never allow a retry with this token
+            moved = any(p["invoice_number"] == invoice.invoice_number
+                        for p in session.ledger.payments[before:])
+            if moved:
+                session.paid.append(invoice)
+                session.status = "PAID"
+                try:
+                    session.audit.append("pay_inconsistent",
+                                         invoice_number=invoice.invoice_number,
+                                         error=str(e))
+                except Exception:
+                    pass
+                return {"status": "ERROR_AFTER_TRANSFER",
+                        "reason": "transfer succeeded but bookkeeping failed; do not retry"}
+            try:
+                session.audit.append("pay_refused", invoice_number=invoice.invoice_number,
+                                     reason=f"unexpected error: {e}")
+            except Exception:
+                pass
             return {"status": "REFUSED", "reason": "unexpected error"}
         session.paid.append(invoice)
         session.token = None
