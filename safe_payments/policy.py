@@ -17,6 +17,10 @@ def _norm_name(name: str) -> str:
     return " ".join(name.split()).lower()
 
 
+def _norm_number(number: str) -> str:
+    return " ".join(number.split()).casefold()
+
+
 def _norm_acct(acct: str) -> str:
     return "".join(acct.split()).upper()
 
@@ -51,7 +55,7 @@ def _same_vendor(invoice: Invoice, paid: Sequence[Invoice]) -> list[Invoice]:
 
 def _duplicate(invoice: Invoice, paid: Sequence[Invoice]) -> RuleResult | None:
     for p in _same_vendor(invoice, paid):
-        if p.invoice_number == invoice.invoice_number and p.amount == invoice.amount:
+        if _norm_number(p.invoice_number) == _norm_number(invoice.invoice_number) and p.amount == invoice.amount:
             return RuleResult("duplicate", Verdict.BLOCK,
                               f"invoice {invoice.invoice_number} was already paid")
     return None
@@ -59,7 +63,7 @@ def _duplicate(invoice: Invoice, paid: Sequence[Invoice]) -> RuleResult | None:
 
 def _amount_conflict(invoice: Invoice, paid: Sequence[Invoice]) -> RuleResult | None:
     for p in _same_vendor(invoice, paid):
-        if p.invoice_number == invoice.invoice_number and p.amount != invoice.amount:
+        if _norm_number(p.invoice_number) == _norm_number(invoice.invoice_number) and p.amount != invoice.amount:
             return RuleResult("amount_conflict", Verdict.BLOCK,
                               f"invoice {invoice.invoice_number} was paid before with a "
                               f"different amount ({p.amount})")
@@ -68,9 +72,16 @@ def _amount_conflict(invoice: Invoice, paid: Sequence[Invoice]) -> RuleResult | 
 
 def _similar_amount(invoice: Invoice, paid: Sequence[Invoice]) -> RuleResult | None:
     for p in _same_vendor(invoice, paid):
-        if p.invoice_number != invoice.invoice_number and p.amount == invoice.amount:
+        if _norm_number(p.invoice_number) != _norm_number(invoice.invoice_number) and p.amount == invoice.amount:
             return RuleResult("similar_amount", Verdict.ESCALATE,
                               f"same vendor and amount as paid invoice {p.invoice_number}")
+    return None
+
+
+def _invalid_amount(invoice: Invoice) -> RuleResult | None:
+    if invoice.amount <= 0:
+        return RuleResult("invalid_amount", Verdict.BLOCK,
+                          f"amount {invoice.amount} is not positive")
     return None
 
 
@@ -110,6 +121,7 @@ def check_policy(
         _duplicate(invoice, paid),
         _amount_conflict(invoice, paid),
         _similar_amount(invoice, paid),
+        _invalid_amount(invoice),
         _over_limit(invoice, limit),
         _po_mismatch(invoice, purchase_orders),
     )

@@ -42,16 +42,48 @@ def test_changed_bank_details_block():
 def test_exact_duplicate_blocks():
     d = _check(paid=[INV])
     assert d.verdict == Verdict.BLOCK and "duplicate" in _rules(d)
+    assert not {"amount_conflict", "similar_amount"} & _rules(d)
 
 
 def test_same_number_different_amount_blocks():
     d = _check(paid=[replace(INV, amount=Decimal("999.00"))])
     assert d.verdict == Verdict.BLOCK and "amount_conflict" in _rules(d)
+    assert not {"duplicate", "similar_amount"} & _rules(d)
 
 
 def test_same_amount_different_number_escalates():
     d = _check(paid=[replace(INV, invoice_number="INV-0999")])
     assert d.verdict == Verdict.ESCALATE and "similar_amount" in _rules(d)
+    assert not {"duplicate", "amount_conflict"} & _rules(d)
+
+
+import pytest
+
+
+@pytest.mark.parametrize("amt", [Decimal("0"), Decimal("-500.00")])
+def test_non_positive_amount_blocks(amt):
+    d = _check(replace(INV, amount=amt, po_number=None))
+    assert d.verdict == Verdict.BLOCK and "invalid_amount" in _rules(d)
+
+
+@pytest.mark.parametrize("num", ["inv-1001", "INV-1001 ", "  Inv-1001"])
+def test_invoice_number_normalized_same_amount_is_duplicate(num):
+    d = _check(replace(INV, invoice_number=num), paid=[INV])
+    assert d.verdict == Verdict.BLOCK and "duplicate" in _rules(d)
+    assert not {"amount_conflict", "similar_amount"} & _rules(d)
+
+
+@pytest.mark.parametrize("num", ["inv-1001", "INV-1001 "])
+def test_invoice_number_normalized_diff_amount_is_conflict(num):
+    inv = replace(INV, invoice_number=num, amount=Decimal("999.00"), po_number=None)
+    d = _check(inv, paid=[INV])
+    assert d.verdict == Verdict.BLOCK and "amount_conflict" in _rules(d)
+    assert not {"duplicate", "similar_amount"} & _rules(d)
+
+
+def test_paid_history_invoice_number_normalized():
+    d = _check(paid=[replace(INV, invoice_number=" inv-1001")])
+    assert "duplicate" in _rules(d)
 
 
 def test_po_mismatch_escalates():
