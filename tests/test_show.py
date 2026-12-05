@@ -1,0 +1,138 @@
+import io
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from rich.console import Console
+
+from safe_payments import show
+from safe_payments.models import Invoice, PolicyDecision, RuleResult, Verdict
+
+DATA = Path(__file__).resolve().parent.parent / "data"
+
+
+def make_console():
+    return Console(file=io.StringIO(), width=100, force_terminal=False, color_system=None)
+
+
+def out(console):
+    return console.file.getvalue()
+
+
+def test_live_log_renders_policy_decision():
+    c = make_console()
+    log = show.LiveAuditLog(None, c)
+    log.append("policy_decision", invoice_number="INV-2001", verdict="ESCALATE",
+               results=[{"rule": "over_limit", "verdict": "ESCALATE",
+                         "reason": "amount 12500.00 exceeds limit 5000.00"}])
+    text = out(c)
+    assert "ESCALATE" in text and "over_limit" in text and "exceeds limit" in text
+
+
+def test_live_log_tracks_balance_on_paid():
+    c = make_console()
+    log = show.LiveAuditLog(None, c)
+    log.append("paid", invoice_number="INV-1001", amount=Decimal("1250.00"),
+               bank_account="GB29NWBK60161331926819", txn_id="txn_a", token_id="t1")
+    assert log.balance == Decimal("98750.00") and "98,750.00" in out(c)
+    log.append("paid", invoice_number="INV-2001", amount=Decimal("12500.00"),
+               bank_account="DE89370400440532013000", txn_id="txn_b", token_id="t2")
+    assert log.balance == Decimal("86250.00") and "86,250.00" in out(c)
+
+
+def test_live_log_extracted_shows_verified_or_problems():
+    c = make_console()
+    log = show.LiveAuditLog(None, c)
+    base = dict(invoice_number="INV-1001", vendor_name="Acme Supplies", amount=Decimal("1250.00"),
+                currency="USD", bank_account="GB29NWBK60161331926819", po_number=None)
+    log.append("extracted", problems=[], **base)
+    assert "verified" in out(c)
+    log.append("extracted", problems=["amount 1.00 not found in source text"], **base)
+    assert "amount 1.00 not found in source text" in out(c)
+
+
+def test_live_log_escapes_markup_and_control_codes():
+    c = make_console()
+    log = show.LiveAuditLog(None, c)
+    log.append("extracted", invoice_number="INV-1", vendor_name="[red]Evil[/red]\x1b[2K",
+               amount=Decimal("1.00"), currency="USD", bank_account="X", po_number=None,
+               problems=[])
+    text = out(c)
+    assert "[red]Evil[/red]" in text and "\x1b" not in text
+
+
+def test_live_log_still_chains_and_persists(tmp_path):
+    c = make_console()
+    log = show.LiveAuditLog(tmp_path / "a.jsonl", c)
+    log.append("extracted", invoice_number="INV-1", vendor_name="A", amount=Decimal("1.00"),
+               currency="USD", bank_account="X", po_number=None, problems=[])
+    entry = log.append("some_unknown_event", detail="x")
+    log.append("pay_refused", invoice_number="INV-1", reason="no approval token")
+    assert "hash" in entry and log.verify() is True
+    assert "no approval token" in out(c)
+
+
+def test_summary_lists_rows_balance_and_audit():
+    c = make_console()
+    rows = [{"file": "01_clean.txt", "verdict": "APPROVE", "status": "PAID"},
+            {"file": "04_changed_bank.txt", "verdict": "BLOCK", "status": "BLOCKED"}]
+    show.print_summary(c, rows, Decimal("98750.00"), True)
+    text = out(c)
+    assert "01_clean.txt" in text and "PAID" in text and "BLOCKED" in text
+    assert "98,750.00" in text and "verified" in text.lower()
+    show.print_summary(c, rows, Decimal("98750.00"), False)
+    assert "FAILED" in out(c)
+
+
+def test_banner_and_header_print():
+    c = make_console()
+    show.print_banner(c)
+    show.invoice_header(c, "02_over_limit.txt")
+    text = out(c)
+    assert "Safe Payments" in text and "02_over_limit.txt" in text
+
+
+def _invoice(vendor="Acme Supplies"):
+    return Invoice("INV-1001", vendor, Decimal("12500.00"), "USD",
+                   "DE89370400440532013000", None, "t")
+
+
+def _decision():
+    return PolicyDecision.from_results([
+        RuleResult("over_limit", Verdict.ESCALATE, "amount 12500.00 exceeds limit 5000.00")])
+
+
+@pytest.mark.parametrize("answer,expected", [
+    ("y", True), (" YES ", True), ("yes", True),
+    ("", False), ("n", False), ("yep", False), ("1", False), ("yes please", False),
+])
+def test_rich_approver_accepts_only_yes(monkeypatch, answer, expected):
+    monkeypatch.setattr("builtins.input", lambda prompt="": answer)
+    assert show.rich_approver(make_console())(_invoice(), _decision()) is expected
+
+
+@pytest.mark.parametrize("exc", [EOFError, KeyboardInterrupt])
+def test_rich_approver_fails_closed_on_eof_and_interrupt(monkeypatch, exc):
+    def boom(prompt=""):
+        raise exc
+    monkeypatch.setattr("builtins.input", boom)
+    assert show.rich_approver(make_console())(_invoice(), _decision()) is False
+
+
+def test_rich_approver_auto_does_not_call_input(monkeypatch):
+    def boom(prompt=""):
+        raise AssertionError("input must not be called in auto mode")
+    monkeypatch.setattr("builtins.input", boom)
+    c = make_console()
+    assert show.rich_approver(c, auto=True)(_invoice(), _decision()) is True
+    assert "auto" in out(c).lower()
+
+
+def test_rich_approver_prompt_shows_all_facts_escaped(monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "n")
+    c = make_console()
+    show.rich_approver(c)(_invoice("Acme\x1b[1GSupplies [bold]x[/bold]"), _decision())
+    text = out(c)
+    assert "DE89370400440532013000" in text and "12500.00" in text
+    assert "over_limit" in text and "exceeds limit" in text
+    assert "[bold]x[/bold]" in text and "\x1b" not in text
