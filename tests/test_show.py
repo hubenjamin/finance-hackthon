@@ -309,3 +309,76 @@ def test_show_mode_live_run_with_scripted_runner():
 
 def test_tamper_scene_with_missing_audit_file_does_not_crash(tmp_path):
     assert show.run_tamper_scene(make_console(), tmp_path / "missing.jsonl") == (False, False)
+
+
+# --- final-review fixes ----------------------------------------------------------------
+
+import safe_payments
+
+EMOJI_VENDOR = "Evil :white_check_mark: ok :smile:"
+
+
+def _no_emoji(text):
+    assert ":white_check_mark:" in text and ":smile:" in text
+    assert "✅" not in text and "😄" not in text
+
+
+def test_emoji_codes_are_not_expanded_in_any_renderer(monkeypatch):
+    c = make_console()
+    log = show.LiveAuditLog(None, c)
+    log.append("extracted", invoice_number="INV-1", vendor_name=EMOJI_VENDOR,
+               amount=Decimal("1.00"), currency="USD", bank_account="X", po_number=None,
+               problems=[f"vendor_name {EMOJI_VENDOR!r} not found"])
+    log.append("policy_decision", invoice_number="INV-1", verdict="BLOCK",
+               results=[{"rule": "unknown_vendor", "verdict": "BLOCK", "reason": EMOJI_VENDOR}])
+    log.append("pay_refused", invoice_number="INV-1", reason=EMOJI_VENDOR)
+    show.invoice_header(c, f"{EMOJI_VENDOR}.txt")
+    show.print_summary(c, [{"file": f"{EMOJI_VENDOR}.txt", "verdict": "BLOCK",
+                            "status": "BLOCKED", "error": EMOJI_VENDOR}],
+                       Decimal("1.00"), True)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "n")
+    show.rich_approver(c)(_invoice(EMOJI_VENDOR), _decision())
+    _no_emoji(out(c))
+
+
+def test_line_separators_and_slash_tags_do_not_reach_the_screen():
+    c = make_console()
+    log = show.LiveAuditLog(None, c)
+    log.append("extracted", invoice_number="INV-1", vendor_name="A\u2028B\u2029C[/]D\nE",
+               amount=Decimal("1.00"), currency="USD", bank_account="X", po_number=None,
+               problems=[])
+    text = out(c)
+    assert "\u2028" not in text and "\u2029" not in text and "[/]D" in text
+
+
+def test_approval_prompt_quotes_values_like_the_plain_prompt(monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "n")
+    c = make_console()
+    show.rich_approver(c)(_invoice("  Acme   Supplies  "), _decision())
+    assert "'  Acme   Supplies  '" in out(c)  # padding and empty values are visible
+    c2 = make_console()
+    show.rich_approver(c2)(_invoice("Acme\x1b[1GSupplies\u2028x"), _decision())
+    text = out(c2)
+    assert "\x1b" not in text and "\u2028" not in text and "\\x1b" in text
+
+
+def test_attack_scene_explains_its_fresh_ledger():
+    c = make_console()
+    show.run_attack_scene(c, DATA)
+    text = out(c)
+    assert "fresh" in text and "100,000.00" in text and "98,750.00" in text
+
+
+def test_plain_mode_lazy_import_check_is_not_vacuous(monkeypatch):
+    # Removing only the sys.modules entry leaves the package attribute behind, so a
+    # `from safe_payments import show` would not re-import. Remove both.
+    monkeypatch.delitem(sys.modules, "safe_payments.show", raising=False)
+    monkeypatch.delattr(safe_payments, "show", raising=False)
+    seen = _record_run(monkeypatch)
+    demo.main([])
+    assert "safe_payments.show" not in sys.modules and not hasattr(safe_payments, "show")
+    assert seen["audit"] is None
+    # ...and show mode does import it again through the same code path.
+    monkeypatch.setattr(demo, "DEFAULT_AUDIT", Path(tempfile.mkdtemp()) / "a.jsonl")
+    demo.main(["--show", "--pace", "0", "--skip-scenes"])
+    assert "safe_payments.show" in sys.modules

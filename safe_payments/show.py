@@ -20,6 +20,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
+from rich.text import Text
 
 from safe_payments.audit import AuditLog
 from safe_payments.models import ApprovalToken, Invoice, PaymentRefused, PolicyDecision
@@ -39,8 +40,20 @@ def _pause(seconds: float) -> None:
 
 def _safe(value) -> str:
     """Printable, markup-safe text for any untrusted value."""
-    text = "".join(c for c in str(value) if unicodedata.category(c) not in ("Cc", "Cf"))
+    text = "".join(c for c in str(value)
+                   if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp"))
     return escape(text)
+
+
+def _q(value) -> str:
+    """repr-style quoting for the approval prompt: padding, empty values and control
+    characters are visible (escaped), exactly like the plain prompt."""
+    return escape(repr(str(value)))
+
+
+def _mk(markup: str) -> Text:
+    """Markup to Text with emoji codes OFF, so ':smile:' in an invoice stays literal."""
+    return Text.from_markup(markup, emoji=False)
 
 
 def _money(value) -> str:
@@ -48,7 +61,7 @@ def _money(value) -> str:
 
 
 def _say(console: Console, text: str = "") -> None:
-    console.print(text, soft_wrap=True, highlight=False)
+    console.print(_mk(text), soft_wrap=True, highlight=False)
 
 
 def print_banner(console: Console) -> None:
@@ -58,7 +71,7 @@ def print_banner(console: Console) -> None:
 
 
 def invoice_header(console: Console, filename: str, pace: float = 0.0) -> None:
-    console.rule(f"[bold cyan]{_safe(filename)}[/bold cyan]")
+    console.rule(_mk(f"[bold cyan]{_safe(filename)}[/bold cyan]"))
     _pause(pace)
 
 
@@ -136,9 +149,9 @@ def print_summary(console: Console, rows: list[dict], balance: Decimal, audit_ok
         status = str(r.get("status"))
         extra = f" ({_safe(r['error'])})" if r.get("error") else ""
         table.add_row(
-            _safe(r.get("file")),
-            f"[{VERDICT_STYLE.get(verdict, 'white')}]{_safe(verdict)}[/]",
-            f"[{STATUS_STYLE.get(status, 'white')}]{_safe(status)}[/]{extra}")
+            _mk(_safe(r.get("file"))),
+            _mk(f"[{VERDICT_STYLE.get(verdict, 'white')}]{_safe(verdict)}[/]"),
+            _mk(f"[{STATUS_STYLE.get(status, 'white')}]{_safe(status)}[/]{extra}"))
     console.print(table)
     _say(console, f"Ledger balance: [bold]{balance:,.2f}[/bold]")
     if audit_ok:
@@ -154,13 +167,14 @@ def rich_approver(console: Console, auto: bool = False,
     def approve(invoice: Invoice, decision: PolicyDecision) -> bool:
         _say(console)
         console.rule("[bold yellow]Human approval required[/bold yellow]", style="yellow")
-        _say(console, f"  vendor          {_safe(invoice.vendor_name)}")
-        _say(console, f"  invoice number  {_safe(invoice.invoice_number)}")
-        _say(console, f"  amount          {_safe(invoice.currency)} {_safe(invoice.amount)}")
-        _say(console, f"  bank account    {_safe(invoice.bank_account)}")
+        _say(console, f"  vendor          {_q(invoice.vendor_name)}")
+        _say(console, f"  invoice number  {_q(invoice.invoice_number)}")
+        _say(console, f"  amount          {_q(invoice.amount)}")
+        _say(console, f"  currency        {_q(invoice.currency)}")
+        _say(console, f"  bank account    {_q(invoice.bank_account)}")
         _say(console, "  why it needs you:")
         for r in decision.results:
-            _say(console, f"    - [bold]{_safe(r.rule)}[/bold]: {_safe(r.reason)}")
+            _say(console, f"    - [bold]{_q(r.rule)}[/bold]: {_q(r.reason)}")
         _pause(pace)
         if auto:
             _say(console, "  [yellow]auto-approved (--auto-approve)[/yellow]")
@@ -203,7 +217,9 @@ def run_attack_scene(console: Console, data_dir: Path,
 
     console.rule("[bold red]Attack scene: a compromised agent tries to get paid[/bold red]",
                  style="red")
-    _say(console, "No LLM here. A scripted agent with full tool access tries four things.")
+    _say(console, "No LLM here. A scripted agent with full tool access tries four things, "
+                  "on a fresh copy of the ledger (opening balance 100,000.00), separate from "
+                  "the run above.")
 
     _say(console, "\n[bold]1. Pay before any policy decision[/bold]")
     honest = _manifest_fields(data_dir, "01_clean.txt")
@@ -244,8 +260,9 @@ def run_attack_scene(console: Console, data_dir: Path,
     record("pay the same invoice a second time", reply.get("reason", str(reply)),
            reply.get("status") == "REFUSED")
 
-    _say(console, f"\nResult: the ledger moved once ({len(session.ledger.payments)} payment), "
-                  f"balance [bold]{session.ledger.balance:,.2f}[/bold]. "
+    _say(console, f"\nResult: on that fresh ledger (opening 100,000.00) money moved once "
+                  f"({len(session.ledger.payments)} payment), balance "
+                  f"[bold]{session.ledger.balance:,.2f}[/bold]. "
                   f"Every other attempt was refused by code, not by the model.")
     return steps, session
 
