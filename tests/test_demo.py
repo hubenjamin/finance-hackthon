@@ -133,7 +133,8 @@ def test_row_mapping_from_session_state(verdict, status, paid, error, expected):
 
 
 def test_run_demo_returns_rows_without_function_attribute_hack(monkeypatch, tmp_path):
-    async def fake(data_dir, approver, audit_path, limit=None, audit=None, on_start=None):
+    async def fake(data_dir, approver, audit_path, limit=None, audit=None, on_start=None,
+                   metrics=None):
         return [{"file": "x", "verdict": "NONE", "status": "NOT_PROCESSED"}], "SESSION"
     monkeypatch.setattr(demo, "_run_demo_async", fake)
     rows, session = demo._run_demo(DATA, None, tmp_path / "a.jsonl")

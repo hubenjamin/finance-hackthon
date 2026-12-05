@@ -110,3 +110,144 @@ def test_to_json_round_trips_and_leaks_nothing():
     for secret in ("Acme Supplies", "GB29NWBK60161331926819", "Amount Due"):
         assert secret not in text
     assert json.loads(m.to_json(s, None, items))["projection"] is None
+
+
+# --- wiring into the demo --------------------------------------------------------------
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from safe_payments import demo
+from safe_payments import show
+from safe_payments.audit import AuditLog
+from safe_payments.session import Session
+from safe_payments.tools import make_tools
+
+from test_demo import FIELDS, scripted_runner  # the offline stand-in for the ADK agent
+
+DATA = Path(__file__).resolve().parent.parent / "data"
+
+
+def _session():
+    return Session.load(DATA, approver=lambda inv, d: True, audit=AuditLog())
+
+
+def _run(s, run_one, **kw):
+    return asyncio.run(demo._process_invoices(s, DATA, run_one, limit=5, **kw))
+
+
+def test_process_invoices_collects_metrics_without_changing_rows():
+    s1, s2 = _session(), _session()
+    collected: list = []
+    rows_with = _run(s1, scripted_runner(s1), metrics=collected)
+    rows_without = _run(s2, scripted_runner(s2))
+    assert rows_with == rows_without
+    assert [x.file for x in collected] == [r["file"] for r in rows_with]
+    assert [(x.verdict, x.status) for x in collected] == [
+        ("APPROVE", "PAID"), ("ESCALATE", "PAID"), ("BLOCK", "BLOCKED"),
+        ("BLOCK", "BLOCKED"), ("BLOCK", "BLOCKED")]
+    assert all(x.wall_seconds >= 0 and x.usage == m.Usage() and x.error is None
+               for x in collected)
+
+
+def test_runner_usage_is_recorded():
+    s = _session()
+
+    async def run_one(text):
+        return m.Usage(llm_calls=3, input_tokens=900, output_tokens=60)
+
+    collected: list = []
+    _run(s, run_one, metrics=collected)
+    assert len(collected) == 5
+    assert all(x.usage == m.Usage(3, 900, 60) for x in collected)
+
+
+def test_extraction_problems_counted_from_audit_events():
+    s = _session()
+    t = {f.__name__: f for f in make_tools(s)}
+
+    async def run_one(text):
+        number = next(n for n in FIELDS if n in text)
+        fields = dict(FIELDS[number])
+        if number == "INV-1001":
+            fields["amount"] = "1.00"  # not in the invoice text: extraction problem
+        t["extract_invoice"](**fields)
+        t["check_policy"]()
+
+    collected: list = []
+    _run(s, run_one, metrics=collected)
+    by_file = {x.file: x for x in collected}
+    assert by_file["01_clean.txt"].extraction_problems >= 1
+    assert by_file["02_over_limit.txt"].extraction_problems == 0
+    assert by_file["05_unknown_vendor.txt"].extraction_problems == 0
+
+
+def test_failing_runner_records_error_type_and_continues():
+    s = _session()
+    collected: list = []
+    _run(s, scripted_runner(s, fail_on=("INV-2001",)), metrics=collected)
+    assert len(collected) == 5
+    assert collected[1].file == "02_over_limit.txt" and collected[1].error == "RuntimeError"
+    assert all(x.error is None for i, x in enumerate(collected) if i != 1)
+
+
+class _StubSession:
+    class ledger:
+        balance = Decimal("86250.00")
+
+    class audit:
+        @staticmethod
+        def verify():
+            return True
+
+
+def _record_run(monkeypatch, items=None):
+    seen = {}
+
+    def fake_run_demo(data_dir, approver, audit_path, limit=None, audit=None, on_start=None,
+                      metrics=None):
+        seen["metrics"] = metrics
+        if metrics is not None and items:
+            metrics.extend(items)
+        return [], _StubSession()
+
+    monkeypatch.setattr(demo, "_run_demo", fake_run_demo)
+    return seen
+
+
+_SAMPLE = [m.InvoiceMetrics("01_clean.txt", 2.0, m.Usage(2, 1000, 100, 3), "APPROVE", "PAID")]
+
+
+def test_stats_flags_print_report_and_write_json(monkeypatch, capsys, tmp_path):
+    seen = _record_run(monkeypatch, _SAMPLE)
+    path = tmp_path / "stats.json"
+    demo.main(["--stats", "--price-in", "3", "--price-out", "15", "--per-day", "100000",
+               "--stats-json", str(path)])
+    out = capsys.readouterr().out
+    assert "Run metrics (1 invoices)" in out
+    assert "$0.0045 per invoice" in out and "100,000" in out
+    data = json.loads(path.read_text())
+    assert data["summary"]["n"] == 1 and data["projection"]["invoices_per_day"] == 100000
+    assert seen["metrics"] is not None
+
+
+def test_stats_alone_says_prices_are_needed(monkeypatch, capsys):
+    _record_run(monkeypatch, _SAMPLE)
+    demo.main(["--stats"])
+    assert "--price-in" in capsys.readouterr().out
+
+
+def test_no_stats_flags_collects_nothing(monkeypatch, capsys):
+    seen = _record_run(monkeypatch, _SAMPLE)
+    demo.main([])
+    assert seen["metrics"] is None and "Run metrics" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("pace,warns", [("0.4", True), ("0", False)])
+def test_pacing_warning_with_show_and_stats(monkeypatch, capsys, tmp_path, pace, warns):
+    monkeypatch.setattr(demo, "DEFAULT_AUDIT", tmp_path / "audit.jsonl")
+    _record_run(monkeypatch, _SAMPLE)
+    demo.main(["--show", "--pace", pace, "--stats", "--skip-scenes"])
+    assert ("pacing" in capsys.readouterr().out.lower()) is warns

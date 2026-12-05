@@ -10,6 +10,7 @@ Run the demo (needs ANTHROPIC_API_KEY, optionally ANTHROPIC_API_BASE, in .env):
 - Presentation mode (for recording): add `--show` for a live colour-coded view, a styled approval prompt, and an attack scene and a tamper scene at the end.
 - `--skip-scenes` omits the scenes;
 - `--pace SECONDS` sets the delay between steps (default 0.4). See `docs/recording-the-demo.md`.
+- Run metrics: `--stats` prints latency, LLM calls, tokens and outcome rates; add `--price-in` and `--price-out` (USD per million tokens) for cost, `--per-day N` to project capacity and cost, and `--stats-json PATH` to save the numbers. Run it without `--show` (pacing inflates latency). See `docs/scaling-notes.md`.
 - Tests (no LLM): `python3 -m pytest`
 - `-W ignore::UserWarning` silences the UserWarning (harmless). Google ADK prints it because it marks JSON-schema generation for tool declarations as experimental.
 
