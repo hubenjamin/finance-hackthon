@@ -24,6 +24,47 @@ Reading the report:
 - **concurrency needed:** arrival rate times average latency, i.e. how many invoices
   must be in flight at once to keep up. The real ceiling is the model's rate limit.
 
+## Measured results (50-invoice sample, 2026-12-05)
+
+Run with `--all --auto-approve --stats --price-in 2 --price-out 10 --per-day 1000000`
+(prices in USD per million tokens):
+
+```
+Run metrics (50 invoices)
+  outcomes: PAID 35, BLOCKED 15
+  rates: escalation 26.0%, block 30.0%, extraction problems 4.0%, errors 0.0%
+  latency per invoice: avg 4.98s, p50 4.66s, p95 6.99s, max 7.36s
+  per invoice: 4.0 LLM calls, 3.0 tool calls, 6737 input + 401 output tokens
+  cost: $0.0175 per invoice, $17,486 per million invoices
+Projection at 1,000,000 invoices/day (11.57/s):
+  concurrency needed: 58 (arrival rate x average latency)
+  tokens per day: 7,138,620,000
+  cost per day: $17,486.36
+```
+
+What it tells us (derived from the numbers above; the single-call figures are estimates):
+- **Input tokens are about 77% of the cost.** The 6,737 input tokens come from 4 LLM
+  calls that each resend the instructions, tool schemas and history (about 1,700 tokens
+  per call). Output is only 401 tokens.
+- **Roughly 4x cheaper with one extraction call.** The agent loop makes 4 calls (3 tool
+  turns plus a final summary the code does not need). One structured extraction call
+  would send about 1,700 input tokens and little output, around $0.004 per invoice at
+  the same prices, and less with a smaller model or prompt caching.
+- **The rate limit is the real ceiling.** 7.14 billion tokens a day is about 5 million
+  tokens a minute and about 2,800 LLM requests a minute (4 calls x 11.57 invoices a
+  second). Check your provider's limits before sizing workers.
+- **58 concurrent invoices is a mean.** Provision headroom: p95 latency is about 1.4x
+  the average, so plan for roughly 80-100 workers at this volume with the current loop.
+- **Extraction was clean.** The 4% extraction-problem rate is the two deliberate EUR
+  invoices; the other 48 extracted without a single cross-check problem, and there
+  were no errors.
+- **Do not extrapolate the rates.** The sample is a synthetic mix built to exercise
+  every policy path (26% escalations and 30% blocks are by design). At 26% escalation,
+  a million invoices a day would mean 260,000 human reviews; real volumes will differ,
+  and human review would then dominate the cost.
+- **The invoices are short** (five lines). Real invoices from PDFs or OCR are much longer,
+  so expect higher input tokens per invoice. Re-measure with representative invoices.
+
 ## What breaks first (correctness, not speed)
 
 The state lives in one process: paid history, token store, ledger, audit file. Two workers
