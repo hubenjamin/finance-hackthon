@@ -37,25 +37,45 @@ class InvoiceMetrics:
     error: str | None = None
 
 
+def _function_calls(event) -> int:
+    get_calls = getattr(event, "get_function_calls", None)
+    if not callable(get_calls):
+        return 0
+    try:
+        return len(get_calls() or [])
+    except Exception:  # an odd event must never break a run
+        return 0
+
+
+def _is_model_response(event, tool_calls: int) -> bool:
+    """A finished model turn: not a user message, not a streaming chunk, authored by the
+    model (role "model") or carrying function calls. Function-response events do not count."""
+    if getattr(event, "partial", False) or getattr(event, "author", "user") == "user":
+        return False
+    role = getattr(getattr(event, "content", None), "role", None)
+    return role == "model" or tool_calls > 0
+
+
 def usage_from_events(events: Iterable) -> Usage:
-    """Sum LLM calls, tokens and tool calls over the ADK events of one invoice."""
+    """Sum LLM calls, tokens and tool calls over the ADK events of one invoice.
+
+    Every model response is an LLM call, even when the provider reported no usage for it
+    (e.g. a proxy that drops it): such a call is counted in `calls_without_usage` so cost
+    is never silently treated as zero."""
     calls = tokens_in = tokens_out = tools = unknown = 0
     for event in events:
+        n_tools = _function_calls(event)
+        tools += n_tools
         meta = getattr(event, "usage_metadata", None)
-        if meta is not None:
-            calls += 1
-            prompt = getattr(meta, "prompt_token_count", None)
-            candidates = getattr(meta, "candidates_token_count", None)
-            if prompt is None or candidates is None:
-                unknown += 1
-            tokens_in += prompt or 0
-            tokens_out += candidates or 0
-        get_calls = getattr(event, "get_function_calls", None)
-        if callable(get_calls):
-            try:
-                tools += len(get_calls() or [])
-            except Exception:  # an odd event must never break a run
-                pass
+        if meta is None and not _is_model_response(event, n_tools):
+            continue
+        calls += 1
+        prompt = getattr(meta, "prompt_token_count", None)
+        candidates = getattr(meta, "candidates_token_count", None)
+        if prompt is None or candidates is None:
+            unknown += 1
+        tokens_in += prompt or 0
+        tokens_out += candidates or 0
     return Usage(calls, tokens_in, tokens_out, tools, unknown)
 
 
@@ -132,12 +152,16 @@ def _pct(value: float) -> str:
     return f"{value * 100:.1f}%"
 
 
-def format_report(summary: dict, projection: dict | None = None, paced: bool = False) -> str:
+def format_report(summary: dict, projection: dict | None = None, paced: bool = False,
+                  awaited: bool = False) -> str:
     lat, tok = summary["latency"], summary["tokens"]
     lines = [f"Run metrics ({summary['n']} invoices)"]
     if paced:
         lines.append("WARNING: latency includes --pace pacing delays; rerun without --show, "
                      "or with --pace 0, for clean numbers.")
+    if awaited:
+        lines.append("WARNING: latency includes time spent waiting at the approval prompt; "
+                     "rerun with --auto-approve for clean numbers.")
     lines.append("  outcomes: " + (", ".join(f"{k} {v}" for k, v in summary["statuses"].items())
                                    or "none"))
     lines.append(f"  rates: escalation {_pct(summary['escalation_rate'])}, "

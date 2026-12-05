@@ -97,6 +97,7 @@ async def _process_invoices(
         except Exception as e:  # one failing invoice must not stop the run
             error = type(e).__name__  # type only: messages may carry secrets
             session.audit.append("demo_error", file=path.name, error_type=error)
+            usage = Usage(calls_without_usage=1)  # calls made before the failure are unknown
         elapsed = time.perf_counter() - started
         row = _row(path.name, session, before, error)
         rows.append(row)
@@ -172,7 +173,9 @@ def _report_stats(args, metrics: list, pace: float) -> None:
     summary = summarize(metrics, price_in, price_out)
     projection = project(summary, args.per_day) if args.per_day else None
     print()
-    print(format_report(summary, projection, paced=bool(args.show and pace > 0)))
+    awaited = not args.auto_approve and summary["verdicts"].get("ESCALATE", 0) > 0
+    print(format_report(summary, projection, paced=bool(args.show and pace > 0),
+                        awaited=awaited))
     if args.stats_json:
         Path(args.stats_json).write_text(to_json(summary, projection, metrics) + "\n")
         print(f"\nStats written to {args.stats_json}")

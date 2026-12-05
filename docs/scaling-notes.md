@@ -5,13 +5,13 @@ How to size this agent for thousands to millions of invoices, and how to measure
 ## Measure first
 
 ```bash
-python3 -m safe_payments.demo --all --stats \
+python3 -m safe_payments.demo --all --auto-approve --stats \
     --price-in 3 --price-out 15 --per-day 1000000 --stats-json stats.json
 ```
 
 Use your model's real prices (USD per million tokens); the numbers above are placeholders.
-Run without `--show`: `--pace` sleeps inside the run, so the report warns when pacing
-is on. The report covers only the sample you ran (50 invoices with `--all`), so
+Use `--auto-approve` (otherwise your time at the approval prompt is counted as latency)
+and run without `--show` (`--pace` sleeps inside the run). The report warns in both cases. The report covers only the sample you ran (50 invoices with `--all`), so
 projections are extrapolations: they assume the sample's average latency and token use,
 steady load, and no retries or rate-limit waits.
 

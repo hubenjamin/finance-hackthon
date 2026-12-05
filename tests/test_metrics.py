@@ -251,3 +251,74 @@ def test_pacing_warning_with_show_and_stats(monkeypatch, capsys, tmp_path, pace,
     _record_run(monkeypatch, _SAMPLE)
     demo.main(["--show", "--pace", pace, "--stats", "--skip-scenes"])
     assert ("pacing" in capsys.readouterr().out.lower()) is warns
+
+
+# --- final-review fixes ----------------------------------------------------------------
+
+def _real_events():
+    from google.adk.events import Event
+    from google.genai import types
+
+    def model(text=None, call=False, usage=None, partial=False):
+        parts = ([types.Part(function_call=types.FunctionCall(name="pay", args={}))] if call
+                 else [types.Part(text=text or "ok")])
+        return Event(author="agent", content=types.Content(role="model", parts=parts),
+                     usage_metadata=usage, partial=partial)
+
+    meta = types.GenerateContentResponseUsageMetadata(
+        prompt_token_count=900, candidates_token_count=40)
+    func_response = Event(author="agent", content=types.Content(role="user", parts=[
+        types.Part(function_response=types.FunctionResponse(name="pay", response={}))]))
+    user = Event(author="user", content=types.Content(role="user", parts=[
+        types.Part(text="invoice text")]))
+    return model, meta, func_response, user
+
+
+def test_model_response_without_usage_is_an_unknown_call_not_a_missing_one():
+    # A proxy that drops usage yields usage_metadata=None on a real model-response Event.
+    model, meta, func_response, user = _real_events()
+    u = m.usage_from_events([
+        user,                                   # not an LLM call
+        model(call=True, usage=meta),           # LLM call with usage and a tool call
+        func_response,                          # not an LLM call
+        model(text="done", usage=None),         # LLM call, provider reported no usage
+        model(text="chunk", partial=True),      # streaming chunk, not a call
+    ])
+    assert u == m.Usage(llm_calls=2, input_tokens=900, output_tokens=40, tool_calls=1,
+                        calls_without_usage=1)
+
+
+def test_report_warns_lower_bound_for_calls_without_usage():
+    model, meta, _, _ = _real_events()
+    u = m.usage_from_events([model(text="done", usage=None)])
+    s = m.summarize([_item(usage=u)])
+    assert s["tokens"]["calls_without_usage"] == 1
+    assert "unknown" in m.format_report(s).lower()
+
+
+def test_failed_invoice_is_marked_usage_unknown():
+    s = _session()
+    collected: list = []
+    _run(s, scripted_runner(s, fail_on=("INV-2001",)), metrics=collected)
+    failed = collected[1]
+    assert failed.error == "RuntimeError" and failed.usage.calls_without_usage == 1
+    assert collected[0].usage.calls_without_usage == 0
+
+
+def test_report_warns_when_human_approval_time_is_in_latency():
+    s = m.summarize([_item(verdict="ESCALATE", usage=m.Usage(1, 10, 1, 1))])
+    assert "approval prompt" in m.format_report(s, awaited=True).lower()
+    assert "approval prompt" not in m.format_report(s).lower()
+
+
+def test_stats_warn_about_approval_wait_only_when_it_applies(monkeypatch, capsys):
+    escalated = [m.InvoiceMetrics("02_over_limit.txt", 2.0, m.Usage(), "ESCALATE", "PAID")]
+    clean = [m.InvoiceMetrics("01_clean.txt", 2.0, m.Usage(), "APPROVE", "PAID")]
+    _record_run(monkeypatch, escalated)
+    demo.main(["--stats"])
+    assert "approval prompt" in capsys.readouterr().out.lower()
+    demo.main(["--stats", "--auto-approve"])
+    assert "approval prompt" not in capsys.readouterr().out.lower()
+    _record_run(monkeypatch, clean)
+    demo.main(["--stats"])
+    assert "approval prompt" not in capsys.readouterr().out.lower()
