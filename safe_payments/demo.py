@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data"
 DEFAULT_AUDIT = ROOT / "demo_audit.jsonl"
 DEFAULT_LIMIT = 5  # the demo story; --all runs every invoice
+DEFAULT_SHOW_PACE = 0.4  # seconds between steps in --show mode, so a recording is readable
 
 
 def prompt_approver(invoice, decision) -> bool:
@@ -60,7 +61,7 @@ def _row(name: str, session: Session, payments_before: int,
 
 async def _process_invoices(
     session: Session, data_dir: Path, run_one: Callable[[str], Awaitable[None]],
-    limit: int | None = None,
+    limit: int | None = None, on_start: Callable[[str], None] | None = None,
 ) -> list[dict]:
     """Hand each invoice to the session (host text) and the agent; one row each.
 
@@ -76,6 +77,8 @@ async def _process_invoices(
                 print(f"WARNING: {path.name} repeats the invoice number of "
                       f"{earlier['file']}, which was not paid; the duplicate check "
                       f"is not exercised.")
+        if on_start is not None:
+            on_start(path.name)
         session.begin_invoice(text)  # the host supplies the text the checks use
         before = len(session.ledger.payments)
         error = None
@@ -92,14 +95,16 @@ async def _process_invoices(
 
 
 async def _run_demo_async(data_dir: Path, approver, audit_path: Path,
-                          limit: int | None = None):
+                          limit: int | None = None, audit: AuditLog | None = None,
+                          on_start: Callable[[str], None] | None = None):
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
     from google.genai import types
 
     audit_path = Path(audit_path)
-    audit_path.unlink(missing_ok=True)  # state resets every run
-    audit = AuditLog(audit_path)
+    if audit is None:  # a caller may pass a prebuilt log (e.g. the --show live log)
+        audit_path.unlink(missing_ok=True)  # state resets every run
+        audit = AuditLog(audit_path)
     session = Session.load(data_dir, approver=approver, audit=audit)
     runner = Runner(app_name=APP_NAME, agent=build_agent(session),
                     session_service=InMemorySessionService())
@@ -113,19 +118,48 @@ async def _run_demo_async(data_dir: Path, approver, audit_path: Path,
                                         new_message=message):
             pass
 
-    rows = await _process_invoices(session, data_dir, run_one, limit=limit)
+    rows = await _process_invoices(session, data_dir, run_one, limit=limit,
+                                   on_start=on_start)
     return rows, session
 
 
-def _run_demo(data_dir: Path, approver, audit_path: Path,
-              limit: int | None = None) -> tuple[list[dict], Session]:
-    return asyncio.run(_run_demo_async(data_dir, approver, audit_path, limit))
+def _run_demo(data_dir: Path, approver, audit_path: Path, limit: int | None = None,
+              audit: AuditLog | None = None,
+              on_start: Callable[[str], None] | None = None) -> tuple[list[dict], Session]:
+    return asyncio.run(_run_demo_async(data_dir, approver, audit_path, limit, audit, on_start))
 
 
-def run_demo(data_dir: Path, approver, audit_path: Path,
-             limit: int | None = None) -> list[dict]:
-    rows, _ = _run_demo(data_dir, approver, audit_path, limit)
+def run_demo(data_dir: Path, approver, audit_path: Path, limit: int | None = None,
+             audit: AuditLog | None = None,
+             on_start: Callable[[str], None] | None = None) -> list[dict]:
+    rows, _ = _run_demo(data_dir, approver, audit_path, limit, audit, on_start)
     return rows
+
+
+def _pace_for(show: bool, pace: float | None) -> float:
+    return pace if pace is not None else (DEFAULT_SHOW_PACE if show else 0.0)
+
+
+def _main_show(args, limit: int | None, pace: float) -> None:
+    from rich.console import Console
+
+    from safe_payments import show  # lazy: plain mode never imports rich
+
+    console = Console()
+    DEFAULT_AUDIT.unlink(missing_ok=True)  # state resets every run
+    audit = show.LiveAuditLog(DEFAULT_AUDIT, console, pace)
+    approver = show.rich_approver(console, auto=args.auto_approve, pace=pace)
+    show.print_banner(console)
+    rows, session = _run_demo(
+        DEFAULT_DATA, approver, DEFAULT_AUDIT, limit=limit, audit=audit,
+        on_start=lambda name: show.invoice_header(console, name, pace))
+    console.print()
+    show.print_summary(console, rows, session.ledger.balance, session.audit.verify())
+    if not args.skip_scenes:
+        console.print()
+        show.run_attack_scene(console, DEFAULT_DATA, pace)
+        console.print()
+        show.run_tamper_scene(console, DEFAULT_AUDIT, pace)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -136,11 +170,21 @@ def main(argv: list[str] | None = None) -> None:
                         help="answer yes to every approval request")
     parser.add_argument("--all", action="store_true",
                         help=f"run every invoice in data/invoices (default: first {DEFAULT_LIMIT})")
+    parser.add_argument("--show", action="store_true",
+                        help="presentation mode: live colour-coded steps, attack and tamper scenes")
+    parser.add_argument("--skip-scenes", action="store_true",
+                        help="with --show, skip the attack and tamper scenes")
+    parser.add_argument("--pace", type=float, default=None,
+                        help=f"seconds between steps (default {DEFAULT_SHOW_PACE} with --show, else 0)")
     args = parser.parse_args(argv)
     load_dotenv()
+    limit = None if args.all else DEFAULT_LIMIT
+    if args.show:
+        _main_show(args, limit, _pace_for(True, args.pace))
+        return
     approver = (lambda inv, d: True) if args.auto_approve else prompt_approver
     rows, session = _run_demo(DEFAULT_DATA, approver, DEFAULT_AUDIT,
-                              limit=None if args.all else DEFAULT_LIMIT)
+                              limit=limit)
     print(f"\n{'file':<24}{'verdict':<10}status")
     for r in rows:
         extra = f" ({r['error']})" if "error" in r else ""

@@ -4,6 +4,10 @@ Run the demo (needs ANTHROPIC_API_KEY, optionally ANTHROPIC_API_BASE, in .env):
   python3 -m safe_payments.demo [--auto-approve] [--all]
 The demo runs the first 5 invoices; --all runs all 50.
 Without --auto-approve you are prompted y/n for escalated invoices.
+Presentation mode (for recording): add --show for a live colour-coded view, a styled
+approval prompt, and an attack scene and a tamper scene at the end. --skip-scenes omits
+the scenes; --pace SECONDS sets the delay between steps (default 0.4). See
+docs/recording-the-demo.md.
 Tests (no LLM): python3 -m pytest
 
 All validation rules and constraints: docs/validation-rules.md

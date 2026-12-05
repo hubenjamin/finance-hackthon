@@ -223,3 +223,89 @@ def test_tamper_scene_without_paid_entry_still_tampers(tmp_path):
     log.append("extracted", invoice_number="INV-1", vendor_name="A", amount="1.00",
                currency="USD", bank_account="X", po_number=None, problems=[])
     assert show.run_tamper_scene(make_console(), path) == (True, False)
+
+
+# --- wiring into the demo --------------------------------------------------------------
+
+import asyncio
+import sys
+
+from safe_payments import demo
+
+
+class _StubSession:
+    class ledger:
+        balance = Decimal("86250.00")
+
+    class audit:
+        @staticmethod
+        def verify():
+            return True
+
+
+def _record_run(monkeypatch):
+    seen = {}
+
+    def fake_run_demo(data_dir, approver, audit_path, limit=None, audit=None, on_start=None):
+        seen.update(approver=approver, audit=audit, on_start=on_start, limit=limit)
+        return [], _StubSession()
+
+    monkeypatch.setattr(demo, "_run_demo", fake_run_demo)
+    return seen
+
+
+def test_show_flag_wires_live_audit_and_approver(monkeypatch, tmp_path):
+    monkeypatch.setattr(demo, "DEFAULT_AUDIT", tmp_path / "audit.jsonl")
+    seen = _record_run(monkeypatch)
+    scenes = []
+    monkeypatch.setattr(show, "run_attack_scene", lambda *a, **k: scenes.append("attack"))
+    monkeypatch.setattr(show, "run_tamper_scene", lambda *a, **k: scenes.append("tamper"))
+    demo.main(["--show", "--pace", "0"])
+    assert isinstance(seen["audit"], show.LiveAuditLog)
+    assert callable(seen["on_start"]) and callable(seen["approver"])
+    assert seen["limit"] == demo.DEFAULT_LIMIT
+    assert scenes == ["attack", "tamper"]
+
+
+def test_show_flag_skip_scenes_and_all(monkeypatch, tmp_path):
+    monkeypatch.setattr(demo, "DEFAULT_AUDIT", tmp_path / "audit.jsonl")
+    seen = _record_run(monkeypatch)
+    scenes = []
+    monkeypatch.setattr(show, "run_attack_scene", lambda *a, **k: scenes.append("attack"))
+    monkeypatch.setattr(show, "run_tamper_scene", lambda *a, **k: scenes.append("tamper"))
+    demo.main(["--show", "--pace", "0", "--skip-scenes", "--all"])
+    assert scenes == [] and seen["limit"] is None
+
+
+def test_plain_mode_does_not_import_show(monkeypatch):
+    monkeypatch.delitem(sys.modules, "safe_payments.show", raising=False)
+    seen = _record_run(monkeypatch)
+    demo.main([])
+    assert "safe_payments.show" not in sys.modules
+    assert seen["audit"] is None and seen["on_start"] is None
+
+
+@pytest.mark.parametrize("shown,explicit,expected", [
+    (False, None, 0.0), (True, None, 0.4), (True, 0.7, 0.7), (False, 0.7, 0.7)])
+def test_pace_default(shown, explicit, expected):
+    assert demo._pace_for(shown, explicit) == expected
+
+
+def test_show_mode_live_run_with_scripted_runner():
+    from test_demo import scripted_runner  # the offline stand-in for the ADK agent
+
+    c = make_console()
+    s = Session.load(DATA, approver=lambda inv, d: True, audit=show.LiveAuditLog(None, c))
+    asyncio.run(demo._process_invoices(
+        s, DATA, scripted_runner(s), limit=5,
+        on_start=lambda f: show.invoice_header(c, f)))
+    text = out(c)
+    for name in ("01_clean.txt", "02_over_limit.txt", "03_duplicate.txt",
+                 "04_changed_bank.txt", "05_unknown_vendor.txt"):
+        assert text.count(name) == 1, name
+    assert "ESCALATE" in text and "BLOCK" in text and "over_limit" in text
+    assert "86,250.00" in text
+
+
+def test_tamper_scene_with_missing_audit_file_does_not_crash(tmp_path):
+    assert show.run_tamper_scene(make_console(), tmp_path / "missing.jsonl") == (False, False)

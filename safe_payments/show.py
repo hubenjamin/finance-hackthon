@@ -255,6 +255,9 @@ def run_tamper_scene(console: Console, audit_path: Path, pace: float = 0.0) -> t
     audit_path = Path(audit_path)
     console.rule("[bold magenta]Tamper scene: the audit log is tamper-evident[/bold magenta]",
                  style="magenta")
+    if not audit_path.exists():
+        _say(console, "No audit log to tamper with yet.")
+        return False, False
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "audit_copy.jsonl"
         shutil.copyfile(audit_path, copy)
