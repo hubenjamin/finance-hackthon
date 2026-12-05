@@ -46,8 +46,8 @@ def scripted_runner(session, fail_on=(), skip=()):
     return run_one
 
 
-def process(session, run_one, data_dir=DATA):
-    return asyncio.run(demo._process_invoices(session, Path(data_dir), run_one))
+def process(session, run_one, data_dir=DATA, limit=5):
+    return asyncio.run(demo._process_invoices(session, Path(data_dir), run_one, limit=limit))
 
 
 def new_session(approver=lambda inv, d: True):
@@ -133,7 +133,7 @@ def test_row_mapping_from_session_state(verdict, status, paid, error, expected):
 
 
 def test_run_demo_returns_rows_without_function_attribute_hack(monkeypatch, tmp_path):
-    async def fake(data_dir, approver, audit_path):
+    async def fake(data_dir, approver, audit_path, limit=None):
         return [{"file": "x", "verdict": "NONE", "status": "NOT_PROCESSED"}], "SESSION"
     monkeypatch.setattr(demo, "_run_demo_async", fake)
     rows, session = demo._run_demo(DATA, None, tmp_path / "a.jsonl")
@@ -166,3 +166,50 @@ def test_prompt_approver_answers(monkeypatch, capsys, answer, expected):
     inv = Invoice("INV-1", "Acme", Decimal("1.00"), "USD", "GB29", None, "t")
     monkeypatch.setattr("builtins.input", lambda prompt="": answer)
     assert demo.prompt_approver(inv, _decision(Verdict.ESCALATE)) is expected
+
+
+# --- demo limit and --all ---
+
+def test_limit_processes_only_first_n_files():
+    s = new_session()
+    rows = process(s, scripted_runner(s), limit=3)
+    assert [r["file"] for r in rows] == ["01_clean.txt", "02_over_limit.txt", "03_duplicate.txt"]
+
+
+def test_limit_none_and_oversized_limit_process_every_file():
+    n = len(list((DATA / "invoices").glob("*.txt")))
+    for limit in (None, 1000):
+        s = new_session()
+        rows = process(s, lambda text: asyncio.sleep(0), limit=limit)
+        assert len(rows) == n
+
+
+class _StubSession:
+    class ledger:
+        balance = Decimal("0")
+
+    class audit:
+        @staticmethod
+        def verify():
+            return True
+
+
+def _record_main(monkeypatch, argv):
+    seen = {}
+
+    def fake_run_demo(data_dir, approver, audit_path, limit=None):
+        seen["limit"] = limit
+        return [], _StubSession()
+
+    monkeypatch.setattr(demo, "_run_demo", fake_run_demo)
+    demo.main(argv)
+    return seen["limit"]
+
+
+def test_cli_default_limit_is_five(monkeypatch):
+    assert _record_main(monkeypatch, []) == 5
+    assert demo.DEFAULT_LIMIT == 5
+
+
+def test_cli_all_flag_removes_the_limit(monkeypatch):
+    assert _record_main(monkeypatch, ["--all"]) is None

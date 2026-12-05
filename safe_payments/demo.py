@@ -16,6 +16,7 @@ USER_ID = "demo"
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "data"
 DEFAULT_AUDIT = ROOT / "demo_audit.jsonl"
+DEFAULT_LIMIT = 5  # the demo story; --all runs every invoice
 
 
 def prompt_approver(invoice, decision) -> bool:
@@ -59,11 +60,14 @@ def _row(name: str, session: Session, payments_before: int,
 
 async def _process_invoices(
     session: Session, data_dir: Path, run_one: Callable[[str], Awaitable[None]],
+    limit: int | None = None,
 ) -> list[dict]:
-    """Hand each invoice to the session (host text) and the agent; one row each."""
+    """Hand each invoice to the session (host text) and the agent; one row each.
+
+    Processes the first `limit` invoice files by filename, or all when `limit` is None."""
     rows: list[dict] = []
     first_seen: dict[str, dict] = {}  # normalized invoice number -> earlier row
-    for path in sorted((Path(data_dir) / "invoices").glob("*.txt")):
+    for path in sorted((Path(data_dir) / "invoices").glob("*.txt"))[:limit]:
         text = path.read_text()
         numbers = labelled_invoice_numbers(text)
         for n in numbers:
@@ -87,7 +91,8 @@ async def _process_invoices(
     return rows
 
 
-async def _run_demo_async(data_dir: Path, approver, audit_path: Path):
+async def _run_demo_async(data_dir: Path, approver, audit_path: Path,
+                          limit: int | None = None):
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
     from google.genai import types
@@ -108,16 +113,18 @@ async def _run_demo_async(data_dir: Path, approver, audit_path: Path):
                                         new_message=message):
             pass
 
-    rows = await _process_invoices(session, data_dir, run_one)
+    rows = await _process_invoices(session, data_dir, run_one, limit=limit)
     return rows, session
 
 
-def _run_demo(data_dir: Path, approver, audit_path: Path) -> tuple[list[dict], Session]:
-    return asyncio.run(_run_demo_async(data_dir, approver, audit_path))
+def _run_demo(data_dir: Path, approver, audit_path: Path,
+              limit: int | None = None) -> tuple[list[dict], Session]:
+    return asyncio.run(_run_demo_async(data_dir, approver, audit_path, limit))
 
 
-def run_demo(data_dir: Path, approver, audit_path: Path) -> list[dict]:
-    rows, _ = _run_demo(data_dir, approver, audit_path)
+def run_demo(data_dir: Path, approver, audit_path: Path,
+             limit: int | None = None) -> list[dict]:
+    rows, _ = _run_demo(data_dir, approver, audit_path, limit)
     return rows
 
 
@@ -127,10 +134,13 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Safe payments agent demo")
     parser.add_argument("--auto-approve", action="store_true",
                         help="answer yes to every approval request")
+    parser.add_argument("--all", action="store_true",
+                        help=f"run every invoice in data/invoices (default: first {DEFAULT_LIMIT})")
     args = parser.parse_args(argv)
     load_dotenv()
     approver = (lambda inv, d: True) if args.auto_approve else prompt_approver
-    rows, session = _run_demo(DEFAULT_DATA, approver, DEFAULT_AUDIT)
+    rows, session = _run_demo(DEFAULT_DATA, approver, DEFAULT_AUDIT,
+                              limit=None if args.all else DEFAULT_LIMIT)
     print(f"\n{'file':<24}{'verdict':<10}status")
     for r in rows:
         extra = f" ({r['error']})" if "error" in r else ""
