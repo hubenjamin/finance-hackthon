@@ -29,7 +29,7 @@ prompt and you type `y` on camera; that is a good moment.
 ## Recording tools
 
 - **Quickest:** macOS screen recording (`Cmd+Shift+5`) or OBS.
-- **Repeatable:** [VHS](https://github.com/charmbracelet/vhs) renders a scripted terminal session to a GIF or MP4.
+- **Repeatable:** [VHS](https://github.com/charmbracelet/vhs) renders a scripted terminal session to a GIF or MP4. Use `docs/demo.tape`: `brew install vhs`, then `vhs docs/demo.tape` from the repo root (it writes `docs/demo.mp4` and `docs/demo.gif`).
 - **For READMEs:** `asciinema rec`, then convert with `agg`.
 
 ## Terminal tips
