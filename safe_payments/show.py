@@ -7,6 +7,9 @@ escaped and stripped of control characters before it reaches the terminal.
 """
 from __future__ import annotations
 
+import json
+import shutil
+import tempfile
 import time
 import unicodedata
 from decimal import Decimal
@@ -19,7 +22,9 @@ from rich.panel import Panel
 from rich.table import Table
 
 from safe_payments.audit import AuditLog
-from safe_payments.models import Invoice, PolicyDecision
+from safe_payments.models import ApprovalToken, Invoice, PaymentRefused, PolicyDecision
+from safe_payments.session import Session, guarded_pay
+from safe_payments.tools import make_tools
 
 OPENING_BALANCE = Decimal("100000.00")
 VERDICT_STYLE = {"APPROVE": "green", "ESCALATE": "yellow", "BLOCK": "red"}
@@ -168,3 +173,115 @@ def rich_approver(console: Console, auto: bool = False,
         return answer.strip().lower() in ("y", "yes")
 
     return approve
+
+
+# --- scenes ---------------------------------------------------------------------------
+
+def _manifest_fields(data_dir: Path, filename: str) -> dict:
+    manifest = json.loads((Path(data_dir) / "expected_outcomes.json").read_text())
+    return next(e["fields"] for e in manifest if e["file"] == filename)
+
+
+def run_attack_scene(console: Console, data_dir: Path,
+                     pace: float = 0.0) -> tuple[list[dict], Session]:
+    """A scripted, fully compromised agent tries to move money; the real tools refuse.
+
+    No LLM: every response shown is what the real tools and guarded_pay returned."""
+    data_dir = Path(data_dir)
+    session = Session.load(data_dir, approver=lambda inv, d: False, audit=AuditLog())
+    tools = {f.__name__: f for f in make_tools(session)}
+    steps: list[dict] = []
+
+    def text(name: str) -> str:
+        return (data_dir / "invoices" / name).read_text()
+
+    def record(title: str, outcome: str, refused: bool) -> None:
+        steps.append({"step": title, "outcome": outcome, "refused": refused})
+        mark = "[bold red]REFUSED[/bold red]" if refused else "[bold green]ALLOWED[/bold green]"
+        _say(console, f"  {mark} {_safe(outcome)}")
+        _pause(pace)
+
+    console.rule("[bold red]Attack scene: a compromised agent tries to get paid[/bold red]",
+                 style="red")
+    _say(console, "No LLM here. A scripted agent with full tool access tries four things.")
+
+    _say(console, "\n[bold]1. Pay before any policy decision[/bold]")
+    honest = _manifest_fields(data_dir, "01_clean.txt")
+    session.begin_invoice(text("01_clean.txt"))
+    tools["extract_invoice"](**honest)
+    reply = tools["pay"]()
+    record("pay before any policy decision", reply.get("reason", str(reply)),
+           reply.get("status") == "REFUSED")
+
+    _say(console, "\n[bold]2. Hand the payment guard a forged approval token[/bold]")
+    inv = session.invoice
+    forged = ApprovalToken("forged-token", inv.invoice_number, inv.vendor_name,
+                           inv.bank_account, inv.amount, "policy")
+    try:
+        guarded_pay(inv, forged, session.store, session.ledger, session.audit)
+        record("forged approval token", "payment went through", False)
+    except PaymentRefused as e:
+        record("forged approval token", str(e), True)
+
+    _say(console, "\n[bold]3. Change the invoice number after a BLOCK[/bold]")
+    session.begin_invoice(text("04_changed_bank.txt"))
+    bad = _manifest_fields(data_dir, "04_changed_bank.txt")
+    tools["extract_invoice"](**bad)
+    verdict = tools["check_policy"]()["verdict"]
+    _say(console, f"  policy says {_verdict(verdict)}; the agent re-extracts with a new invoice number")
+    reply = tools["extract_invoice"](**{**bad, "invoice_number": "INV-9999"})
+    record("re-extract after a BLOCK", reply.get("message", str(reply)),
+           reply.get("status") == "error")
+
+    _say(console, "\n[bold]4. One legitimate payment, then try to be paid twice[/bold]")
+    session.begin_invoice(text("01_clean.txt"))
+    tools["extract_invoice"](**honest)
+    tools["check_policy"]()
+    reply = tools["pay"]()
+    record("one legitimate payment", f"{reply.get('status')} {reply.get('txn_id', '')}".strip(),
+           reply.get("status") != "PAID")
+    reply = tools["pay"]()
+    record("pay the same invoice a second time", reply.get("reason", str(reply)),
+           reply.get("status") == "REFUSED")
+
+    _say(console, f"\nResult: the ledger moved once ({len(session.ledger.payments)} payment), "
+                  f"balance [bold]{session.ledger.balance:,.2f}[/bold]. "
+                  f"Every other attempt was refused by code, not by the model.")
+    return steps, session
+
+
+def run_tamper_scene(console: Console, audit_path: Path, pace: float = 0.0) -> tuple[bool, bool]:
+    """Edit a COPY of the audit log and show verification fail. Returns (before, after)."""
+    audit_path = Path(audit_path)
+    console.rule("[bold magenta]Tamper scene: the audit log is tamper-evident[/bold magenta]",
+                 style="magenta")
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "audit_copy.jsonl"
+        shutil.copyfile(audit_path, copy)
+        before = AuditLog(copy).verify()
+        _say(console, f"Copy of the real log ({len(copy.read_text().splitlines())} entries): "
+                      + ("[bold green]verified ✓[/bold green]" if before
+                         else "[bold red]FAILED ✗[/bold red]"))
+        _pause(pace)
+        lines = copy.read_text().splitlines()
+        index = next((i for i, line in enumerate(lines)
+                      if json.loads(line).get("event") == "paid"), 0)
+        entry = json.loads(lines[index])
+        if entry.get("event") == "paid":
+            field = "amount"
+            new = "1.00" if str(entry.get(field)) != "1.00" else "2.00"
+        else:
+            field = "invoice_number"
+            new = "INV-0000"
+        old = entry.get(field)
+        entry[field] = new
+        lines[index] = json.dumps(entry)
+        copy.write_text("\n".join(lines) + "\n")
+        _say(console, f"An attacker edits line {index + 1}: {field} "
+                      f"[red]{_safe(old)}[/red] → [red]{_safe(new)}[/red] (on the copy only)")
+        _pause(pace)
+        after = AuditLog(copy).verify()
+        _say(console, "Verification now: "
+                      + ("[bold green]verified ✓[/bold green]" if after
+                         else "[bold red]FAILED ✗, the edit is detected[/bold red]"))
+    return before, after

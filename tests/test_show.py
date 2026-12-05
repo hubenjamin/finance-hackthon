@@ -136,3 +136,90 @@ def test_rich_approver_prompt_shows_all_facts_escaped(monkeypatch):
     assert "DE89370400440532013000" in text and "12500.00" in text
     assert "over_limit" in text and "exceeds limit" in text
     assert "[bold]x[/bold]" in text and "\x1b" not in text
+
+
+# --- scenes ---------------------------------------------------------------
+
+import json
+import tempfile
+
+from safe_payments.audit import AuditLog
+from safe_payments.session import Session
+from safe_payments.tools import make_tools
+
+
+def _fields(name):
+    manifest = json.loads((DATA / "expected_outcomes.json").read_text())
+    return next(e["fields"] for e in manifest if e["file"] == name)
+
+
+def _text(name):
+    return (DATA / "invoices" / name).read_text()
+
+
+def _session(audit=None):
+    s = Session.load(DATA, approver=lambda inv, d: False, audit=audit or AuditLog())
+    return s, {f.__name__: f for f in make_tools(s)}
+
+
+def test_attack_scene_every_hostile_step_is_refused():
+    steps, _ = show.run_attack_scene(make_console(), DATA)
+    assert len(steps) == 5
+    legit = [s for s in steps if not s["refused"]]
+    assert len(legit) == 1 and "legitimate" in legit[0]["step"]
+    assert all(s["refused"] for s in steps if s is not legit[0])
+
+
+def test_attack_scene_ledger_moves_once():
+    _, s = show.run_attack_scene(make_console(), DATA)
+    assert len(s.ledger.payments) == 1
+    assert s.ledger.balance == Decimal("100000.00") - Decimal("1250.00")
+
+
+def test_attack_scene_output_comes_from_real_tools():
+    # Ask the real tool independently what it says when asked to pay with no token.
+    s, t = _session()
+    s.begin_invoice(_text("01_clean.txt"))
+    t["extract_invoice"](**_fields("01_clean.txt"))
+    real_reason = t["pay"]()["reason"]
+    c = make_console()
+    show.run_attack_scene(c, DATA)
+    assert real_reason in out(c)
+    assert "98,750.00" in out(c)
+
+
+def _audit_file_with_a_payment(path):
+    audit = AuditLog(path)
+    s, t = _session(audit)
+    s.begin_invoice(_text("01_clean.txt"))
+    t["extract_invoice"](**_fields("01_clean.txt"))
+    t["check_policy"]()
+    assert t["pay"]()["status"] == "PAID"
+
+
+def test_tamper_scene_detects_edit_and_leaves_original_alone(tmp_path, monkeypatch):
+    path = tmp_path / "audit.jsonl"
+    _audit_file_with_a_payment(path)
+    original = path.read_bytes()
+    created = []
+    real = tempfile.TemporaryDirectory
+
+    class Spy(real):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            created.append(Path(self.name))
+
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", Spy)
+    c = make_console()
+    assert show.run_tamper_scene(c, path) == (True, False)
+    assert path.read_bytes() == original  # the real log is never touched
+    assert created and not any(p.exists() for p in created)  # the copy is gone
+    assert "FAILED" in out(c)
+
+
+def test_tamper_scene_without_paid_entry_still_tampers(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    log = AuditLog(path)
+    log.append("extracted", invoice_number="INV-1", vendor_name="A", amount="1.00",
+               currency="USD", bank_account="X", po_number=None, problems=[])
+    assert show.run_tamper_scene(make_console(), path) == (True, False)
