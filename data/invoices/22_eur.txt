@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Stark Industrial
+Invoice Number: INV-3022
+Amount Due: EUR 1,411.36
+Bank Account: NL91ABNA0417164300

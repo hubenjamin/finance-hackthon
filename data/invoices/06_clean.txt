@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Globex Services
+Invoice Number: INV-3006
+Amount Due: $718.75
+Bank Account: DE89370400440532013000

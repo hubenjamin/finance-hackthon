@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Acme Supplies
+Invoice Number: INV-3018
+Amount Due: $5,000.00
+Bank Account: GB29NWBK60161331926819

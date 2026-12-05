@@ -32,7 +32,8 @@ def test_demo_fixtures_expected_outcomes():
     s = Session.load(DATA, approver=lambda inv, d: True, audit=audit)
     t = {f.__name__: f for f in make_tools(s)}
     results = {}
-    for path in sorted((DATA / "invoices").glob("*.txt")):
+    # The focused demo story: invoices 01-05 (test_mock_data.py covers all 50).
+    for path in sorted((DATA / "invoices").glob("0[1-5]_*.txt")):
         s.begin_invoice(path.read_text())  # the host, not the LLM, supplies the text
         t["extract_invoice"](**EXTRACTIONS[path.name])
         verdict = t["check_policy"]()["verdict"]

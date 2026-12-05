@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Vandelay Industries
+Invoice Number: INV-3031
+Amount Due: $1,145.14
+Bank Account: US00VANDELAY000000001

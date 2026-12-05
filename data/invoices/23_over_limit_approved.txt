@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Wayne Freight
+Invoice Number: INV-3023
+Amount Due: $7,610.61
+Bank Account: IT60X0542811101000000123456

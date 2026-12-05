@@ -1,0 +1,6 @@
+INVOICE
+Vendor: Globex Services
+Invoice Number: INV-3017
+Amount Due: $989.37
+Bank Account: DE89370400440532013000
+PO Number: PO-7005

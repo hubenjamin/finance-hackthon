@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Globex Services
+Invoice Number: INV-3039
+Amount Due: $857.63
+Bank Account: DE89370400440532013000

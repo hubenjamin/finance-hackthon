@@ -223,7 +223,10 @@ def test_usd_verifies_case_insensitively(text):
     assert _problems(text, currency="usd") == []
 
 
-def test_all_fixtures_detect_usd():
+def test_all_fixtures_detect_their_manifest_currency():
+    import json
     from safe_payments.extraction import detect_currency
-    for path in sorted(FIXTURE.parent.glob("*.txt")):
-        assert detect_currency(path.read_text()) == "USD", path.name
+    manifest = json.loads((FIXTURE.parent.parent / "expected_outcomes.json").read_text())
+    for entry in manifest:
+        text = (FIXTURE.parent / entry["file"]).read_text()
+        assert detect_currency(text) == entry["fields"]["currency"], entry["file"]

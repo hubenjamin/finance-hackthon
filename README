@@ -1,7 +1,8 @@
 This is a placeholder for a finance hackthon
 
 Run the demo (needs ANTHROPIC_API_KEY, optionally ANTHROPIC_API_BASE, in .env):
-  python3 -m safe_payments.demo [--auto-approve]
+  python3 -m safe_payments.demo [--auto-approve] [--all]
+The demo runs the first 5 invoices; --all runs all 50.
 Without --auto-approve you are prompted y/n for escalated invoices.
 Tests (no LLM): python3 -m pytest
 

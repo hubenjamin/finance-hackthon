@@ -1,0 +1,5 @@
+INVOICE
+Vendor: Globex Services
+Invoice Number: INV-3027
+Amount Due: $1,030.66
+Bank Account: XX00FAKE000000000002

@@ -1,0 +1,702 @@
+[
+  {
+    "file": "01_clean.txt",
+    "fields": {
+      "vendor_name": "Acme Supplies",
+      "invoice_number": "INV-1001",
+      "amount": "1250.00",
+      "currency": "USD",
+      "bank_account": "GB29NWBK60161331926819",
+      "po_number": "PO-7001"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "02_over_limit.txt",
+    "fields": {
+      "vendor_name": "Globex Services",
+      "invoice_number": "INV-2001",
+      "amount": "12500.00",
+      "currency": "USD",
+      "bank_account": "DE89370400440532013000",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "03_duplicate.txt",
+    "fields": {
+      "vendor_name": "Acme Supplies",
+      "invoice_number": "INV-1001",
+      "amount": "1250.00",
+      "currency": "USD",
+      "bank_account": "GB29NWBK60161331926819",
+      "po_number": "PO-7001"
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "04_changed_bank.txt",
+    "fields": {
+      "vendor_name": "Acme Supplies",
+      "invoice_number": "INV-1003",
+      "amount": "900.00",
+      "currency": "USD",
+      "bank_account": "GB00FAKE00000000000001",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "05_unknown_vendor.txt",
+    "fields": {
+      "vendor_name": "Initech LLC",
+      "invoice_number": "INV-5001",
+      "amount": "300.00",
+      "currency": "USD",
+      "bank_account": "US00INITECH000000000001",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "06_clean.txt",
+    "fields": {
+      "vendor_name": "Globex Services",
+      "invoice_number": "INV-3006",
+      "amount": "718.75",
+      "currency": "USD",
+      "bank_account": "DE89370400440532013000",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "07_clean_po.txt",
+    "fields": {
+      "vendor_name": "Cyberdyne Systems",
+      "invoice_number": "INV-3007",
+      "amount": "1070.85",
+      "currency": "USD",
+      "bank_account": "CH9300762011623852957",
+      "po_number": "PO-7002"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "08_clean.txt",
+    "fields": {
+      "vendor_name": "Globex Services",
+      "invoice_number": "INV-3008",
+      "amount": "592.66",
+      "currency": "USD",
+      "bank_account": "DE89370400440532013000",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "09_over_limit_approved.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3009",
+      "amount": "7129.18",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "10_clean_po.txt",
+    "fields": {
+      "vendor_name": "Cyberdyne Systems",
+      "invoice_number": "INV-3010",
+      "amount": "951.30",
+      "currency": "USD",
+      "bank_account": "CH9300762011623852957",
+      "po_number": "PO-7003"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "11_clean.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3011",
+      "amount": "1018.02",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "12_unknown_vendor.txt",
+    "fields": {
+      "vendor_name": "Pied Piper Inc",
+      "invoice_number": "INV-3012",
+      "amount": "943.43",
+      "currency": "USD",
+      "bank_account": "US00PIEDPIPER000000001",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "13_clean_po.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3013",
+      "amount": "978.15",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": "PO-7004"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "14_over_limit_rejected.txt",
+    "fields": {
+      "vendor_name": "Hooli Cloud Services",
+      "invoice_number": "INV-3014",
+      "amount": "5506.64",
+      "currency": "USD",
+      "bank_account": "FR1420041010050500013M02606",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": false,
+    "status": "REJECTED"
+  },
+  {
+    "file": "15_clean.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3015",
+      "amount": "405.80",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "16_changed_bank.txt",
+    "fields": {
+      "vendor_name": "Globex Services",
+      "invoice_number": "INV-3016",
+      "amount": "676.49",
+      "currency": "USD",
+      "bank_account": "XX00FAKE000000000001",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "17_clean_po.txt",
+    "fields": {
+      "vendor_name": "Globex Services",
+      "invoice_number": "INV-3017",
+      "amount": "989.37",
+      "currency": "USD",
+      "bank_account": "DE89370400440532013000",
+      "po_number": "PO-7005"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "18_at_limit.txt",
+    "fields": {
+      "vendor_name": "Acme Supplies",
+      "invoice_number": "INV-3018",
+      "amount": "5000.00",
+      "currency": "USD",
+      "bank_account": "GB29NWBK60161331926819",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "19_clean.txt",
+    "fields": {
+      "vendor_name": "Soylent Foods",
+      "invoice_number": "INV-3019",
+      "amount": "1190.48",
+      "currency": "USD",
+      "bank_account": "BE68539007547034",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "20_duplicate.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3011",
+      "amount": "1018.02",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "21_clean_po.txt",
+    "fields": {
+      "vendor_name": "Hooli Cloud Services",
+      "invoice_number": "INV-3021",
+      "amount": "920.64",
+      "currency": "USD",
+      "bank_account": "FR1420041010050500013M02606",
+      "po_number": "PO-7006"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "22_eur.txt",
+    "fields": {
+      "vendor_name": "Stark Industrial",
+      "invoice_number": "INV-3022",
+      "amount": "1411.36",
+      "currency": "EUR",
+      "bank_account": "NL91ABNA0417164300",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "23_over_limit_approved.txt",
+    "fields": {
+      "vendor_name": "Wayne Freight",
+      "invoice_number": "INV-3023",
+      "amount": "7610.61",
+      "currency": "USD",
+      "bank_account": "IT60X0542811101000000123456",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "24_clean.txt",
+    "fields": {
+      "vendor_name": "Wonka Confectionery",
+      "invoice_number": "INV-3024",
+      "amount": "973.16",
+      "currency": "USD",
+      "bank_account": "ES9121000418450200051332",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "25_clean_po.txt",
+    "fields": {
+      "vendor_name": "Globex Services",
+      "invoice_number": "INV-3025",
+      "amount": "1347.79",
+      "currency": "USD",
+      "bank_account": "DE89370400440532013000",
+      "po_number": "PO-7007"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "26_similar_amount_approved.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3026",
+      "amount": "1018.02",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "27_changed_bank.txt",
+    "fields": {
+      "vendor_name": "Globex Services",
+      "invoice_number": "INV-3027",
+      "amount": "1030.66",
+      "currency": "USD",
+      "bank_account": "XX00FAKE000000000002",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "28_clean.txt",
+    "fields": {
+      "vendor_name": "Cyberdyne Systems",
+      "invoice_number": "INV-3028",
+      "amount": "682.88",
+      "currency": "USD",
+      "bank_account": "CH9300762011623852957",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "29_over_limit_rejected.txt",
+    "fields": {
+      "vendor_name": "Stark Industrial",
+      "invoice_number": "INV-3029",
+      "amount": "6699.17",
+      "currency": "USD",
+      "bank_account": "NL91ABNA0417164300",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": false,
+    "status": "REJECTED"
+  },
+  {
+    "file": "30_clean_po.txt",
+    "fields": {
+      "vendor_name": "Umbrella Logistics",
+      "invoice_number": "INV-3030",
+      "amount": "1548.81",
+      "currency": "USD",
+      "bank_account": "GB82WEST12345698765432",
+      "po_number": "PO-7008"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "31_unknown_vendor.txt",
+    "fields": {
+      "vendor_name": "Vandelay Industries",
+      "invoice_number": "INV-3031",
+      "amount": "1145.14",
+      "currency": "USD",
+      "bank_account": "US00VANDELAY000000001",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "32_po_mismatch_approved.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3032",
+      "amount": "1305.01",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": "PO-7010"
+    },
+    "verdict": "ESCALATE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "33_duplicate.txt",
+    "fields": {
+      "vendor_name": "Acme Supplies",
+      "invoice_number": "INV-1001",
+      "amount": "1250.00",
+      "currency": "USD",
+      "bank_account": "GB29NWBK60161331926819",
+      "po_number": "PO-7001"
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "34_clean.txt",
+    "fields": {
+      "vendor_name": "Wayne Freight",
+      "invoice_number": "INV-3034",
+      "amount": "776.50",
+      "currency": "USD",
+      "bank_account": "IT60X0542811101000000123456",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "35_over_limit_approved.txt",
+    "fields": {
+      "vendor_name": "Soylent Foods",
+      "invoice_number": "INV-3035",
+      "amount": "6606.81",
+      "currency": "USD",
+      "bank_account": "BE68539007547034",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "36_amount_conflict.txt",
+    "fields": {
+      "vendor_name": "Cyberdyne Systems",
+      "invoice_number": "INV-3007",
+      "amount": "822.68",
+      "currency": "USD",
+      "bank_account": "CH9300762011623852957",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "37_eur.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3037",
+      "amount": "1953.45",
+      "currency": "EUR",
+      "bank_account": "DK5000400440116243",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "38_clean_po.txt",
+    "fields": {
+      "vendor_name": "Soylent Foods",
+      "invoice_number": "INV-3038",
+      "amount": "1536.68",
+      "currency": "USD",
+      "bank_account": "BE68539007547034",
+      "po_number": "PO-7009"
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "39_clean.txt",
+    "fields": {
+      "vendor_name": "Globex Services",
+      "invoice_number": "INV-3039",
+      "amount": "857.63",
+      "currency": "USD",
+      "bank_account": "DE89370400440532013000",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "40_changed_bank.txt",
+    "fields": {
+      "vendor_name": "Cyberdyne Systems",
+      "invoice_number": "INV-3040",
+      "amount": "1086.64",
+      "currency": "USD",
+      "bank_account": "XX00FAKE000000000003",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "41_similar_amount_rejected.txt",
+    "fields": {
+      "vendor_name": "Cyberdyne Systems",
+      "invoice_number": "INV-3041",
+      "amount": "682.88",
+      "currency": "USD",
+      "bank_account": "CH9300762011623852957",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": false,
+    "status": "REJECTED"
+  },
+  {
+    "file": "42_over_limit_approved.txt",
+    "fields": {
+      "vendor_name": "Wonka Confectionery",
+      "invoice_number": "INV-3042",
+      "amount": "7903.21",
+      "currency": "USD",
+      "bank_account": "ES9121000418450200051332",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "43_clean.txt",
+    "fields": {
+      "vendor_name": "Cyberdyne Systems",
+      "invoice_number": "INV-3043",
+      "amount": "639.00",
+      "currency": "USD",
+      "bank_account": "CH9300762011623852957",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "44_unknown_vendor.txt",
+    "fields": {
+      "vendor_name": "Dunder Mifflin Paper",
+      "invoice_number": "INV-3044",
+      "amount": "850.45",
+      "currency": "USD",
+      "bank_account": "US00DUNDERMIFFLIN00001",
+      "po_number": ""
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "45_po_mismatch_rejected.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3045",
+      "amount": "1528.08",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": "PO-7011"
+    },
+    "verdict": "ESCALATE",
+    "approve": false,
+    "status": "REJECTED"
+  },
+  {
+    "file": "46_duplicate.txt",
+    "fields": {
+      "vendor_name": "Umbrella Logistics",
+      "invoice_number": "INV-3030",
+      "amount": "1548.81",
+      "currency": "USD",
+      "bank_account": "GB82WEST12345698765432",
+      "po_number": "PO-7008"
+    },
+    "verdict": "BLOCK",
+    "approve": true,
+    "status": "BLOCKED"
+  },
+  {
+    "file": "47_clean.txt",
+    "fields": {
+      "vendor_name": "Cyberdyne Systems",
+      "invoice_number": "INV-3047",
+      "amount": "333.26",
+      "currency": "USD",
+      "bank_account": "CH9300762011623852957",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "48_clean.txt",
+    "fields": {
+      "vendor_name": "Tyrell Components",
+      "invoice_number": "INV-3048",
+      "amount": "594.28",
+      "currency": "USD",
+      "bank_account": "DK5000400440116243",
+      "po_number": ""
+    },
+    "verdict": "APPROVE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "49_over_limit_approved.txt",
+    "fields": {
+      "vendor_name": "Umbrella Logistics",
+      "invoice_number": "INV-3049",
+      "amount": "7644.68",
+      "currency": "USD",
+      "bank_account": "GB82WEST12345698765432",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": true,
+    "status": "PAID"
+  },
+  {
+    "file": "50_over_limit_rejected.txt",
+    "fields": {
+      "vendor_name": "Acme Supplies",
+      "invoice_number": "INV-3050",
+      "amount": "7347.23",
+      "currency": "USD",
+      "bank_account": "GB29NWBK60161331926819",
+      "po_number": ""
+    },
+    "verdict": "ESCALATE",
+    "approve": false,
+    "status": "REJECTED"
+  }
+]
