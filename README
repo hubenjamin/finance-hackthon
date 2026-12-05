@@ -8,6 +8,12 @@ Tests (no LLM): python3 -m pytest
 
 All validation rules and constraints: docs/validation-rules.md
 
+Mock data: data/ holds 50 invoices, 10 vendors and 12 purchase orders. Invoices
+01-05 are hand-written; 06-50 come from `python3 scripts/generate_mock_data.py`
+(seeded, reproducible). data/expected_outcomes.json lists each invoice's expected
+verdict, final status and the policy rules that fire; tests/test_mock_data.py
+checks all 50 against the real policy engine.
+
 Known limitations:
   - The hash-chained audit log detects edited entries and deletions in the
     middle, but not truncation of the final entries.

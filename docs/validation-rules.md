@@ -102,13 +102,14 @@ explicit `y` or `yes`; `--auto-approve` answers yes.
 `data/` holds 50 invoices, 10 vendors and 12 purchase orders. Invoices `01`-`05`
 are hand-written (the demo story); `06`-`50` are generated, covering clean
 payments, PO-backed invoices, an invoice exactly at the 5,000.00 limit,
-over-limit escalations (approved and rejected), duplicates, an amount conflict,
+alternative PO label formats (`P.O. Number:`, `Purchase Order:`), over-limit escalations (approved and rejected), duplicates, an amount conflict,
 similar-amount and PO-mismatch escalations, changed bank details, unknown
 vendors and EUR invoices.
 
 - `data/expected_outcomes.json` records, for every invoice, the fields an honest
-  extraction produces, the expected verdict, the scripted approver's answer and
-  the final status. `tests/test_mock_data.py` runs all 50 through the real tools
+  extraction produces, the expected verdict, the scripted approver's answer, the
+  final status and the exact policy rules that fire (so a duplicate is proven to be
+  a duplicate, not just an extraction failure). `tests/test_mock_data.py` runs all 50 through the real tools
   and checks each one, the final ledger balance (100,000.00 minus the 76,093.53
   of expected payments) and the audit chain.
 - Regenerate with `python3 scripts/generate_mock_data.py` (seeded, so the output

@@ -45,43 +45,44 @@ PO_SPARE = {"PO-7012": "2500.00"}
 _ACME, _GLOBEX = VENDORS[0], VENDORS[1]
 
 
-def _entry(file, vendor, number, amount, account, po, verdict, approve, status,
+def _entry(file, vendor, number, amount, account, po, verdict, approve, status, rules,
            currency="USD"):
     return {"file": file,
             "fields": {"vendor_name": vendor, "invoice_number": number, "amount": amount,
                        "currency": currency, "bank_account": account, "po_number": po},
-            "verdict": verdict, "approve": approve, "status": status}
+            "verdict": verdict, "approve": approve, "status": status,
+            "rules": list(rules)}
 
 
 FIRST_FIVE = [
     _entry("01_clean.txt", "Acme Supplies", "INV-1001", "1250.00", _ACME[1], "PO-7001",
-           "APPROVE", True, "PAID"),
+           "APPROVE", True, "PAID", []),
     _entry("02_over_limit.txt", "Globex Services", "INV-2001", "12500.00", _GLOBEX[1], "",
-           "ESCALATE", True, "PAID"),
+           "ESCALATE", True, "PAID", ["over_limit"]),
     _entry("03_duplicate.txt", "Acme Supplies", "INV-1001", "1250.00", _ACME[1], "PO-7001",
-           "BLOCK", True, "BLOCKED"),
+           "BLOCK", True, "BLOCKED", ["duplicate"]),
     _entry("04_changed_bank.txt", "Acme Supplies", "INV-1003", "900.00",
-           "GB00FAKE00000000000001", "", "BLOCK", True, "BLOCKED"),
+           "GB00FAKE00000000000001", "", "BLOCK", True, "BLOCKED", ["bank_details"]),
     _entry("05_unknown_vendor.txt", "Initech LLC", "INV-5001", "300.00",
-           "US00INITECH000000000001", "", "BLOCK", True, "BLOCKED"),
+           "US00INITECH000000000001", "", "BLOCK", True, "BLOCKED", ["unknown_vendor"]),
 ]
 
-# Kind -> (file slug, verdict, scripted approver answer, final status)
+# Kind -> (file slug, verdict, scripted approver answer, final status, rules that fire)
 KINDS = {
-    "clean": ("clean", "APPROVE", True, "PAID"),
-    "clean_po": ("clean_po", "APPROVE", True, "PAID"),
-    "boundary": ("at_limit", "APPROVE", True, "PAID"),
-    "over_ok": ("over_limit_approved", "ESCALATE", True, "PAID"),
-    "over_rej": ("over_limit_rejected", "ESCALATE", False, "REJECTED"),
-    "duplicate": ("duplicate", "BLOCK", True, "BLOCKED"),
-    "conflict": ("amount_conflict", "BLOCK", True, "BLOCKED"),
-    "similar_ok": ("similar_amount_approved", "ESCALATE", True, "PAID"),
-    "similar_rej": ("similar_amount_rejected", "ESCALATE", False, "REJECTED"),
-    "bank": ("changed_bank", "BLOCK", True, "BLOCKED"),
-    "unknown": ("unknown_vendor", "BLOCK", True, "BLOCKED"),
-    "po_mis_ok": ("po_mismatch_approved", "ESCALATE", True, "PAID"),
-    "po_mis_rej": ("po_mismatch_rejected", "ESCALATE", False, "REJECTED"),
-    "eur": ("eur", "BLOCK", True, "BLOCKED"),
+    "clean": ("clean", "APPROVE", True, "PAID", []),
+    "clean_po": ("clean_po", "APPROVE", True, "PAID", []),
+    "boundary": ("at_limit", "APPROVE", True, "PAID", []),
+    "over_ok": ("over_limit_approved", "ESCALATE", True, "PAID", ["over_limit"]),
+    "over_rej": ("over_limit_rejected", "ESCALATE", False, "REJECTED", ["over_limit"]),
+    "duplicate": ("duplicate", "BLOCK", True, "BLOCKED", ["duplicate"]),
+    "conflict": ("amount_conflict", "BLOCK", True, "BLOCKED", ["amount_conflict"]),
+    "similar_ok": ("similar_amount_approved", "ESCALATE", True, "PAID", ["similar_amount"]),
+    "similar_rej": ("similar_amount_rejected", "ESCALATE", False, "REJECTED", ["similar_amount"]),
+    "bank": ("changed_bank", "BLOCK", True, "BLOCKED", ["bank_details"]),
+    "unknown": ("unknown_vendor", "BLOCK", True, "BLOCKED", ["unknown_vendor"]),
+    "po_mis_ok": ("po_mismatch_approved", "ESCALATE", True, "PAID", ["po_mismatch"]),
+    "po_mis_rej": ("po_mismatch_rejected", "ESCALATE", False, "REJECTED", ["po_mismatch"]),
+    "eur": ("eur", "BLOCK", True, "BLOCKED", ["extraction"]),
 }
 
 # File order for invoices 06..50 (45 invoices). Duplicates, conflicts and similar-amount
@@ -103,11 +104,15 @@ RANGES = {"clean": (300, 1200), "clean_po": (400, 1600), "over": (5500, 8000),
           "small": (300, 1200), "mismatch": (900, 2000), "eur": (500, 3000)}
 
 
-def _text(vendor, number, amount_line, account, po):
+# Label used for the Nth (1-based) clean_po invoice; exercises PO-reference formats.
+PO_LABELS = {2: "P.O. Number", 5: "Purchase Order"}
+
+
+def _text(vendor, number, amount_line, account, po, po_label="PO Number"):
     lines = ["INVOICE", f"Vendor: {vendor}", f"Invoice Number: {number}",
              f"Amount Due: {amount_line}", f"Bank Account: {account}"]
     if po:
-        lines.append(f"PO Number: {po}")
+        lines.append(f"{po_label}: {po}")
     return "\n".join(lines) + "\n"
 
 
@@ -134,6 +139,7 @@ def build() -> dict[str, str]:
     mismatch_pool = list(PO_MISMATCH_PO_AMOUNT)
     unknown_pool = list(UNKNOWN_VENDORS)
     fake_n = 0
+    clean_po_seen = 0
 
     def fresh_amount(vendor: str, kind: str) -> Decimal:
         lo, hi = RANGES[kind]
@@ -151,9 +157,10 @@ def build() -> dict[str, str]:
                 and Decimal(e["fields"]["amount"]) <= LIMIT]
 
     for index, kind in enumerate(ORDER, start=6):
-        slug, verdict, approve, status = KINDS[kind]
+        slug, verdict, approve, status, rules = KINDS[kind]
         number = f"INV-{3000 + index}"
         po = ""
+        po_label = "PO Number"
         currency = "USD"
         amount_line = None
         if kind in ("clean", "boundary", "over_ok", "over_rej"):
@@ -166,6 +173,8 @@ def build() -> dict[str, str]:
         elif kind == "clean_po":
             vendor, account = pick_vendor()
             po = clean_po_pool.pop(0)
+            clean_po_seen += 1
+            po_label = PO_LABELS.get(clean_po_seen, po_label)
             amount = fresh_amount(vendor, "clean_po")
             po_amounts[po] = f"{amount:.2f}"
         elif kind in ("po_mis_ok", "po_mis_rej"):
@@ -202,9 +211,9 @@ def build() -> dict[str, str]:
             vendor, account, amount = src["vendor_name"], src["bank_account"], Decimal(src["amount"])
         file = f"{index:02d}_{slug}.txt"
         files[f"invoices/{file}"] = _text(
-            vendor, number, amount_line or _usd(amount), account, po)
+            vendor, number, amount_line or _usd(amount), account, po, po_label)
         entry = _entry(file, vendor, number, f"{amount:.2f}", account, po,
-                       verdict, approve, status, currency)
+                       verdict, approve, status, rules, currency)
         manifest.append(entry)
         if status == "PAID":
             paid.append(entry)

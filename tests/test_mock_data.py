@@ -78,9 +78,18 @@ def test_manifest_driven_e2e_all_50():
     for entry in MANIFEST:
         current["approve"] = entry["approve"]
         s.begin_invoice((DATA / "invoices" / entry["file"]).read_text())
-        assert t["extract_invoice"](**entry["fields"])["status"] == "extracted", entry["file"]
+        extracted = t["extract_invoice"](**entry["fields"])
+        assert extracted["status"] == "extracted", entry["file"]
+        if entry["fields"]["currency"] == "EUR":  # the one deliberate extraction failure
+            problems = extracted["problems"]
+            assert len(problems) == 1 and "currency" in problems[0], entry["file"]
+        else:  # an honest extraction always verifies against the invoice text
+            assert extracted["problems"] == [], entry["file"]
         verdict = t["check_policy"]()["verdict"]
         assert verdict == entry["verdict"], entry["file"]
+        # Exactly the intended rule fires, so a duplicate really is a duplicate and
+        # not merely an extraction failure that also happens to BLOCK.
+        assert [r.rule for r in s.decision.results] == entry["rules"], entry["file"]
         before = len(s.ledger.payments)
         status = "BLOCKED"
         if verdict == "ESCALATE":
@@ -98,3 +107,13 @@ def test_manifest_driven_e2e_all_50():
     assert audit.verify() is True
     decisions = [e for e in audit.entries() if e["event"] == "policy_decision"]
     assert len(decisions) == len(MANIFEST)
+
+
+def test_alternative_po_label_formats_are_covered():
+    texts = {e["file"]: (DATA / "invoices" / e["file"]).read_text() for e in MANIFEST}
+    for label in ("P.O. Number:", "Purchase Order:"):
+        hits = [f for f, t in texts.items() if label in t]
+        assert hits, label
+        for f in hits:  # each still extracts its PO and verifies
+            entry = next(e for e in MANIFEST if e["file"] == f)
+            assert entry["fields"]["po_number"].startswith("PO-70") and entry["verdict"] == "APPROVE"

@@ -11,7 +11,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "02_over_limit.txt",
@@ -25,7 +26,10 @@
     },
     "verdict": "ESCALATE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": [
+      "over_limit"
+    ]
   },
   {
     "file": "03_duplicate.txt",
@@ -39,7 +43,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "duplicate"
+    ]
   },
   {
     "file": "04_changed_bank.txt",
@@ -53,7 +60,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "bank_details"
+    ]
   },
   {
     "file": "05_unknown_vendor.txt",
@@ -67,7 +77,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "unknown_vendor"
+    ]
   },
   {
     "file": "06_clean.txt",
@@ -81,7 +94,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "07_clean_po.txt",
@@ -95,7 +109,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "08_clean.txt",
@@ -109,7 +124,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "09_over_limit_approved.txt",
@@ -123,7 +139,10 @@
     },
     "verdict": "ESCALATE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": [
+      "over_limit"
+    ]
   },
   {
     "file": "10_clean_po.txt",
@@ -137,7 +156,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "11_clean.txt",
@@ -151,7 +171,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "12_unknown_vendor.txt",
@@ -165,7 +186,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "unknown_vendor"
+    ]
   },
   {
     "file": "13_clean_po.txt",
@@ -179,7 +203,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "14_over_limit_rejected.txt",
@@ -193,7 +218,10 @@
     },
     "verdict": "ESCALATE",
     "approve": false,
-    "status": "REJECTED"
+    "status": "REJECTED",
+    "rules": [
+      "over_limit"
+    ]
   },
   {
     "file": "15_clean.txt",
@@ -207,7 +235,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "16_changed_bank.txt",
@@ -221,7 +250,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "bank_details"
+    ]
   },
   {
     "file": "17_clean_po.txt",
@@ -235,7 +267,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "18_at_limit.txt",
@@ -249,7 +282,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "19_clean.txt",
@@ -263,7 +297,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "20_duplicate.txt",
@@ -277,7 +312,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "duplicate"
+    ]
   },
   {
     "file": "21_clean_po.txt",
@@ -291,7 +329,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "22_eur.txt",
@@ -305,7 +344,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "extraction"
+    ]
   },
   {
     "file": "23_over_limit_approved.txt",
@@ -319,7 +361,10 @@
     },
     "verdict": "ESCALATE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": [
+      "over_limit"
+    ]
   },
   {
     "file": "24_clean.txt",
@@ -333,7 +378,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "25_clean_po.txt",
@@ -347,7 +393,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "26_similar_amount_approved.txt",
@@ -361,7 +408,10 @@
     },
     "verdict": "ESCALATE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": [
+      "similar_amount"
+    ]
   },
   {
     "file": "27_changed_bank.txt",
@@ -375,7 +425,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "bank_details"
+    ]
   },
   {
     "file": "28_clean.txt",
@@ -389,7 +442,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "29_over_limit_rejected.txt",
@@ -403,7 +457,10 @@
     },
     "verdict": "ESCALATE",
     "approve": false,
-    "status": "REJECTED"
+    "status": "REJECTED",
+    "rules": [
+      "over_limit"
+    ]
   },
   {
     "file": "30_clean_po.txt",
@@ -417,7 +474,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "31_unknown_vendor.txt",
@@ -431,7 +489,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "unknown_vendor"
+    ]
   },
   {
     "file": "32_po_mismatch_approved.txt",
@@ -445,7 +506,10 @@
     },
     "verdict": "ESCALATE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": [
+      "po_mismatch"
+    ]
   },
   {
     "file": "33_duplicate.txt",
@@ -459,7 +523,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "duplicate"
+    ]
   },
   {
     "file": "34_clean.txt",
@@ -473,7 +540,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "35_over_limit_approved.txt",
@@ -487,7 +555,10 @@
     },
     "verdict": "ESCALATE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": [
+      "over_limit"
+    ]
   },
   {
     "file": "36_amount_conflict.txt",
@@ -501,7 +572,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "amount_conflict"
+    ]
   },
   {
     "file": "37_eur.txt",
@@ -515,7 +589,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "extraction"
+    ]
   },
   {
     "file": "38_clean_po.txt",
@@ -529,7 +606,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "39_clean.txt",
@@ -543,7 +621,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "40_changed_bank.txt",
@@ -557,7 +636,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "bank_details"
+    ]
   },
   {
     "file": "41_similar_amount_rejected.txt",
@@ -571,7 +653,10 @@
     },
     "verdict": "ESCALATE",
     "approve": false,
-    "status": "REJECTED"
+    "status": "REJECTED",
+    "rules": [
+      "similar_amount"
+    ]
   },
   {
     "file": "42_over_limit_approved.txt",
@@ -585,7 +670,10 @@
     },
     "verdict": "ESCALATE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": [
+      "over_limit"
+    ]
   },
   {
     "file": "43_clean.txt",
@@ -599,7 +687,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "44_unknown_vendor.txt",
@@ -613,7 +702,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "unknown_vendor"
+    ]
   },
   {
     "file": "45_po_mismatch_rejected.txt",
@@ -627,7 +719,10 @@
     },
     "verdict": "ESCALATE",
     "approve": false,
-    "status": "REJECTED"
+    "status": "REJECTED",
+    "rules": [
+      "po_mismatch"
+    ]
   },
   {
     "file": "46_duplicate.txt",
@@ -641,7 +736,10 @@
     },
     "verdict": "BLOCK",
     "approve": true,
-    "status": "BLOCKED"
+    "status": "BLOCKED",
+    "rules": [
+      "duplicate"
+    ]
   },
   {
     "file": "47_clean.txt",
@@ -655,7 +753,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "48_clean.txt",
@@ -669,7 +768,8 @@
     },
     "verdict": "APPROVE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": []
   },
   {
     "file": "49_over_limit_approved.txt",
@@ -683,7 +783,10 @@
     },
     "verdict": "ESCALATE",
     "approve": true,
-    "status": "PAID"
+    "status": "PAID",
+    "rules": [
+      "over_limit"
+    ]
   },
   {
     "file": "50_over_limit_rejected.txt",
@@ -697,6 +800,9 @@
     },
     "verdict": "ESCALATE",
     "approve": false,
-    "status": "REJECTED"
+    "status": "REJECTED",
+    "rules": [
+      "over_limit"
+    ]
   }
 ]
